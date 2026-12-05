@@ -1,0 +1,33 @@
+# Core OS-level screen capture, OCR & automation
+mss>=9.0.1
+rapidocr>=2.0.0
+onnxruntime>=1.17.0
+rapidfuzz>=3.9.0
+flashrank>=0.2.10
+rank-bm25>=0.2.2
+pyautogui>=0.9.54
+pillow>=10.0.0
+numpy>=1.26.0
+requests>=2.31.0
+ddgs>=6.0.0
+pynput>=1.7.6
+pymupdf>=1.24.0
+python-docx>=1.1.0
+
+# Sakuga Studio Desktop WebView & API server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pywebview>=5.0.0
+cryptography>=42.0.0
+
+# Windows OS-level UI Automation, WinRT OCR & DPAPI
+pywinauto>=0.6.8; sys_platform == "win32"
+comtypes>=1.4.0; sys_platform == "win32"
+winrt-runtime>=4.0.0; sys_platform == "win32"
+winrt-Windows.Media.Ocr>=4.0.0; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging>=4.0.0; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=4.0.0; sys_platform == "win32"
+winrt-Windows.Globalization>=4.0.0; sys_platform == "win32"
+
+# Optional packaging tool
+pyinstaller>=6.10.0

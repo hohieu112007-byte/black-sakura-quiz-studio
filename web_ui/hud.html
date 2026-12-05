@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sakuga Mini HUD</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="hud-body">
+  <div class="hud-shell sk-card">
+    <div class="hud-top">
+      <span id="hud-status" class="status-pill status-ready">Sẵn sàng</span>
+      <span id="hud-conf" class="chip chip-muted">—</span>
+    </div>
+    <div id="hud-answer" class="hud-answer">Chưa có đáp án</div>
+    <div class="hud-actions">
+      <button id="hud-btn-toggle" class="sk-btn sk-btn-sm sk-btn-lime">▶ F8</button>
+      <button id="hud-btn-scan" class="sk-btn sk-btn-sm sk-btn-pri">⚡ Quét</button>
+      <button id="hud-btn-click" class="sk-btn sk-btn-sm sk-btn-cyan">🎯 Click</button>
+      <button id="hud-btn-ds" class="sk-btn sk-btn-sm sk-btn-acc">💎 DS</button>
+      <button id="hud-btn-glow" class="sk-btn sk-btn-sm sk-btn-lime" title="Bật/Tắt viền sáng màn hình">🌈</button>
+      <button id="hud-btn-stop" class="sk-btn sk-btn-sm sk-btn-dark">🛑 F10</button>
+    </div>
+  </div>
+  <script src="/static/hud.js"></script>
+</body>
+</html>

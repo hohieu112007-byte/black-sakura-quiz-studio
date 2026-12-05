@@ -1,0 +1,32 @@
+====================================================================
+  BLACK SAKURA QUIZ STUDIO (Visual Quiz Assistant v2)
+  Trợ lý Quét Màn Hình, Tra Tài Liệu & Tự Động Quy Trình (Windows)
+====================================================================
+
+1. CÁCH CHẠY NHANH (BẢN PORTABLE EXE)
+   - Giải nén toàn bộ thư mục từ file .zip ra máy (ví dụ: D:\Tools\BlackSakuraQuizStudio).
+   - Nháy đúp file: Visual Quiz Assistant.exe
+   - Không cần cài Python hay môi trường phụ.
+   - (Tùy chọn) Chạy Ollama trên máy nếu muốn dùng AI Local 100% miễn phí & offline.
+
+2. PHÍM TẮT TOÀN CỤC
+   - F8  : Bắt đầu / Tạm dừng theo dõi tự động
+   - F9  : Quét 1 lần ngay lập tức
+   - F10 : Dừng khẩn cấp mọi tác vụ (hoặc rê chuột sát góc màn hình để kích hoạt FAILSAFE)
+
+3. 4 CHẾ ĐỘ SỬ DỤNG CHÍNH Ở TRANG CHỦ
+   - Tự giải & Click : Đọc câu hỏi + tự bấm đáp án & Gửi / Continue
+   - Hiện bảng chọn  : Gợi ý đáp án A/B/C/D để bạn tự bấm phím 1-4
+   - Tra Tài liệu    : Tìm trích dẫn siêu tốc (~5ms) trong file PDF/DOCX/TXT đã nạp ở tab Tài liệu & AI
+   - Dùng DeepSeek   : Lọc sạch câu hỏi + đáp án rồi gửi lên DeepSeek Web/API
+
+4. HIỆU ỨNG VIỀN SÁNG MÀN HÌNH (BLUR GLOW)
+   - Công tắc "🌈 Viền sáng" nằm ngay trên thanh trên cùng (hoặc nút 🌈 trên Mini HUD).
+   - Mặc định viền chỉ tự sáng lên khi tool ĐANG THEO DÕI (F8) hoặc ĐANG QUÉT / CHẠY QUY TRÌNH.
+   - Có thể đổi bảng màu (Aurora / Cyber Blue / Sakura Neon) trong Cài đặt -> Cơ bản & Giao diện.
+   - Viền xuyên chuột (không cản thao tác) và tàng hình trước ảnh chụp OCR/AI.
+
+5. BẢO MẬT & RIÊNG TƯ
+   - Mọi API Key lưu cục bộ được mã hóa bằng Windows DPAPI theo tài khoản máy bạn.
+   - Mặc định tự ẩn SĐT, Email, MSSV trước khi gửi nội dung câu hỏi cho AI.
+====================================================================

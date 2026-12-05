@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visual Quiz Assistant — Sakuga Studio v2</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <canvas id="sakuga-vfx-canvas"></canvas>
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <div class="app-shell">
+    <!-- Slim Top Bar -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand-badge">⚡ SAKUGA v2</div>
+        <div class="brand-meta">
+          <h1 class="brand-title">Visual Quiz Assistant</h1>
+          <div id="status-pill" class="status-pill status-ready">Sẵn sàng — Nhấn F8 để bắt đầu</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="ollama-pill" class="chip chip-muted" style="cursor:pointer" title="Bấm để quét lại Ollama local">Ollama: Đang kiểm tra...</div>
+        <label class="glow-switch" title="Bật/tắt hiệu ứng blur sáng viền màn hình (chỉ sáng khi đang theo dõi hoặc quét)">
+          <input type="checkbox" id="chk-screen-glow" checked />
+          <span class="glow-switch-track"><span class="glow-switch-thumb"></span></span>
+          <span class="glow-switch-label" data-i18n="lbl_screen_glow">🌈 Viền sáng</span>
+        </label>
+        <button id="btn-hud-toggle" class="sk-btn sk-btn-sm sk-btn-acc" title="Mở thanh Mini HUD nổi trên cùng">🪟 HUD</button>
+        <button id="btn-lang" class="sk-btn sk-btn-sm" title="Switch Vietnamese / English">🌐 VI</button>
+        <button id="btn-theme" class="sk-btn sk-btn-sm sk-btn-ghost" title="Đổi giao diện Sáng / Tối">🌓</button>
+      </div>
+    </header>
+
+    <!-- Main App Body: Sidebar + Stage -->
+    <div class="app-body">
+      <aside class="sidebar">
+        <nav class="nav-list">
+          <button class="sk-tab nav-btn active" data-tab="control" data-i18n="tab_control">⚡ Trang chủ</button>
+          <button class="sk-tab nav-btn" data-tab="ai" data-i18n="tab_ai">📚 Tài liệu & AI</button>
+          <button class="sk-tab nav-btn" data-tab="lego" data-i18n="tab_lego">🧱 Quy trình</button>
+          <button class="sk-tab nav-btn" data-tab="history" data-i18n="tab_history">🕘 Lịch sử</button>
+          <button class="sk-tab nav-btn" data-tab="logs" data-i18n="tab_logs">⚙ Cài đặt</button>
+        </nav>
+
+        <div class="sidebar-hotkeys">
+          <div class="hotkey-title" data-i18n="hotkey_title">Phím tắt nhanh</div>
+          <div class="hotkey-row"><kbd>F8</kbd><span data-i18n="hk_f8">Chạy / Dừng</span></div>
+          <div class="hotkey-row"><kbd>F9</kbd><span data-i18n="hk_f9">Quét 1 lần</span></div>
+          <div class="hotkey-row"><kbd>F10</kbd><span data-i18n="hk_f10">Dừng gấp</span></div>
+        </div>
+      </aside>
+
+      <main class="main-stage tab-panels">
+        <!-- TAB 1: HOME / CONTROL -->
+        <section id="tab-control" class="tab-panel active">
+          <!-- Hero Action Bar -->
+          <div class="sk-card hero-bar">
+            <div class="hero-actions">
+              <button id="btn-monitor-toggle" class="sk-btn sk-btn-lg sk-btn-lime" data-i18n="btn_mon_start">▶ Bắt đầu theo dõi (F8)</button>
+              <button id="btn-scan-once" class="sk-btn sk-btn-lg sk-btn-pri" data-i18n="btn_scan_once">⚡ Quét 1 lần (F9)</button>
+              <button id="btn-emergency" class="sk-btn sk-btn-dark" data-i18n="btn_emergency">🛑 Dừng (F10)</button>
+            </div>
+            <div class="hero-region">
+              <div id="region-pill" class="chip chip-cyan">Toàn màn hình an toàn</div>
+              <button id="btn-fullscreen" class="sk-btn sk-btn-sm" data-i18n="btn_fullscreen" title="Quét toàn màn hình an toàn">🖥 Toàn màn</button>
+              <button id="btn-snip-region" class="sk-btn sk-btn-sm" data-i18n="btn_snip" title="Kéo chuột chọn vùng quét">✂ Chọn vùng</button>
+            </div>
+          </div>
+
+          <div class="home-grid mt-md">
+            <!-- Left Column: Everyday Mode Cards + Quick Lookup + Progressive Disclosure -->
+            <div class="stack-col">
+              <div class="sk-card">
+                <div class="card-head">
+                  <h2 data-i18n="sec_modes">Cách hoạt động</h2>
+                  <span class="muted-txt" data-i18n="sec_modes_hint">Chọn 1 kiểu phù hợp nhu cầu</span>
+                </div>
+                <div class="mode-presets">
+                  <button type="button" class="mode-preset" data-provider="local_router" data-action="auto_click">
+                    <div class="preset-title" data-i18n="preset_auto_t">🤖 Tự giải & Click</div>
+                    <div class="preset-desc" data-i18n="preset_auto_d">AI đọc câu hỏi và tự chọn đáp án trên màn hình</div>
+                  </button>
+                  <button type="button" class="mode-preset" data-provider="local_router" data-action="show_picker">
+                    <div class="preset-title" data-i18n="preset_pick_t">🃏 Hiện bảng chọn</div>
+                    <div class="preset-desc" data-i18n="preset_pick_d">Gợi ý đáp án A/B/C/D để bạn tự bấm phím 1–4</div>
+                  </button>
+                  <button type="button" class="mode-preset" data-provider="quick_docs" data-action="show_picker">
+                    <div class="preset-title" data-i18n="preset_docs_t">📚 Tra Tài liệu</div>
+                    <div class="preset-desc" data-i18n="preset_docs_d">Tìm nhanh trong file PDF/DOCX bạn đã nạp</div>
+                  </button>
+                  <button type="button" class="mode-preset" data-provider="deepseek_web" data-action="auto_click">
+                    <div class="preset-title" data-i18n="preset_ds_t">💎 Dùng DeepSeek</div>
+                    <div class="preset-desc" data-i18n="preset_ds_d">Gửi câu hỏi sạch lên Web DeepSeek lấy đáp án</div>
+                  </button>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="card-head">
+                  <h3 data-i18n="sec_quick">Tra cứu nhanh 1 chạm</h3>
+                  <label class="sk-check" title="Hiện bảng gợi ý thay vì tự bấm ngay">
+                    <input type="checkbox" id="chk-quick-picker" />
+                    <span data-i18n="chk_quick_picker">Hiện bảng chọn</span>
+                  </label>
+                </div>
+                <div class="quick-strip">
+                  <button id="btn-quick-docs" class="sk-btn sk-btn-sm sk-btn-lime" data-i18n="btn_quick_docs">📚 Tài liệu</button>
+                  <button id="btn-quick-web" class="sk-btn sk-btn-sm sk-btn-cyan" data-i18n="btn_quick_web">🌐 Search Web</button>
+                  <button id="btn-quick-deepseek" class="sk-btn sk-btn-sm sk-btn-acc" data-i18n="btn_quick_ds">💎 Gửi DeepSeek</button>
+                  <button id="btn-open-deepseek" class="sk-btn sk-btn-sm" data-i18n="btn_open_ds" title="Mở cửa sổ DeepSeek Web">🪟 Mở Web</button>
+                </div>
+              </div>
+
+              <!-- Progressive Disclosure: Advanced Scan, Provider, Monitor & Profile -->
+              <details class="sk-card sk-disclosure">
+                <summary class="disclosure-sum">
+                  <span data-i18n="adv_home_title">⚙ Tùy chỉnh nâng cao (Kiểu quét, Nguồn AI, Profile)</span>
+                </summary>
+                <div class="disclosure-body">
+                  <label class="field-label" data-i18n="lbl_2opts">Phương thức đọc màn hình:</label>
+                  <div class="option-cards">
+                    <label class="option-card" id="opt-card-uia">
+                      <input type="radio" name="scan_engine" value="direct_uia" />
+                      <div class="opt-body">
+                        <div class="opt-title" data-i18n="opt1_title">⚡ Đọc thẳng PC / UIA</div>
+                        <div class="opt-desc" data-i18n="opt1_desc">Siêu nhanh qua cây phần tử Windows (tự chuyển OCR nếu web chặn).</div>
+                      </div>
+                    </label>
+                    <label class="option-card" id="opt-card-ocr">
+                      <input type="radio" name="scan_engine" value="visual_ocr" checked />
+                      <div class="opt-body">
+                        <div class="opt-title" data-i18n="opt2_title">👁 Đọc ảnh OCR + Chuột</div>
+                        <div class="opt-desc" data-i18n="opt2_desc">Chụp ảnh vùng quét + RapidOCR/Vision + chuột mượt.</div>
+                      </div>
+                    </label>
+                  </div>
+
+                  <div class="form-grid-compact mt-md">
+                    <div>
+                      <label class="field-label" data-i18n="lbl_provider">Nguồn giải mặc định:</label>
+                      <select id="sel-provider" class="sk-select">
+                        <option value="local_router">🧠 Local AI Router (Ollama)</option>
+                        <option value="custom_openai">⚡ Custom OpenAI (Gemini / Groq)</option>
+                        <option value="quick_docs">📚 Tra nhanh Tài liệu</option>
+                        <option value="quick_web">🌐 Search Web nhanh</option>
+                        <option value="deepseek_web">💎 Web DeepSeek</option>
+                        <option value="deepseek_api">🔑 DeepSeek API Key</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" data-i18n="lbl_action">Khi có đáp án thì:</label>
+                      <select id="sel-action-mode" class="sk-select">
+                        <option value="auto_click">🎯 Tự động Click + Gửi/Continue</option>
+                        <option value="show_picker">🃏 Hiện Bảng Option để tôi chọn</option>
+                        <option value="copy_only">📋 Chỉ copy vào Clipboard</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" data-i18n="lbl_monitor">Màn hình theo dõi:</label>
+                      <select id="sel-monitor" class="sk-select"></select>
+                    </div>
+                  </div>
+
+                  <div class="profile-bar mt-md">
+                    <span class="field-label" style="margin:0">📂 Profile:</span>
+                    <select id="sel-profile" class="sk-select" style="max-width:160px"></select>
+                    <input type="text" id="inp-profile-name" class="sk-input" style="max-width:140px" placeholder="Tên Profile..." />
+                    <button id="btn-profile-save" class="sk-btn sk-btn-sm sk-btn-lime">💾 Lưu</button>
+                    <button id="btn-profile-del" class="sk-btn sk-btn-sm sk-btn-ghost" title="Xóa Profile">✕</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <!-- Right Column: Spacious Live Answer + Excerpts -->
+            <div class="stack-col">
+              <div class="sk-card answer-stage">
+                <div class="card-head">
+                  <h2 data-i18n="sec_ans">Kết quả & Gợi ý mới nhất</h2>
+                  <span id="ans-badge" class="chip chip-acc">Chờ quét</span>
+                </div>
+                <div id="ans-question" class="ans-question" data-i18n="ans_empty">Chưa có câu hỏi nào được quét.</div>
+                <div id="ans-main" class="ans-main">—</div>
+                <div id="ans-reason" class="ans-reason"></div>
+                <div class="ans-footer">
+                  <span id="ans-meta" class="muted-txt">—</span>
+                  <div class="row-gap">
+                    <button id="btn-auto-click-ans" class="sk-btn sk-btn-sm sk-btn-lime" data-i18n="btn_auto_click_ans">🎯 Tự click đáp án này</button>
+                    <button id="btn-copy-ans" class="sk-btn sk-btn-sm" data-i18n="btn_copy_ans">📋 Copy</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sk-card">
+                <div class="card-head">
+                  <h2 data-i18n="sec_lookup">Trích dẫn Tài liệu / Kết quả Search</h2>
+                  <span id="lookup-timing" class="chip chip-muted">0 ms</span>
+                </div>
+                <div id="lookup-list" class="lookup-list">
+                  <div class="empty-hint" data-i18n="lookup_empty">Bấm "Tài liệu" hoặc "Search Web" để xem trích dẫn khớp ngay lập tức.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: KNOWLEDGE BASE & AI PROVIDERS -->
+        <section id="tab-ai" class="tab-panel">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="ai-kb" data-i18n="sub_ai_kb">📚 Kho Tài liệu Offline</button>
+            <button type="button" class="sub-tab" data-subtab="ai-ollama" data-i18n="sub_ai_ollama">🤖 AI Nội bộ (Ollama)</button>
+            <button type="button" class="sub-tab" data-subtab="ai-cloud" data-i18n="sub_ai_cloud">💎 DeepSeek & Cloud API</button>
+          </div>
+
+          <div id="sub-ai-kb" class="sub-panel active">
+            <div class="sk-card">
+              <div class="card-head wrap">
+                <div>
+                  <h2 data-i18n="kb_title">📚 Kho Tài liệu Offline (PDF, DOCX, TXT, MD)</h2>
+                  <p class="muted-txt mt-xs" data-i18n="kb_desc">Nạp giáo trình hoặc đề cương ôn thi để app tra cứu siêu nhanh (~5ms) không cần mạng.</p>
+                </div>
+                <span id="kb-pill" class="chip chip-lime">0 đoạn</span>
+              </div>
+              <div class="row-gap mt-sm">
+                <input type="file" id="inp-kb-file" accept=".pdf,.txt,.md,.docx" multiple hidden />
+                <button id="btn-kb-upload" class="sk-btn sk-btn-lime" data-i18n="kb_upload">➕ Nạp file tài liệu</button>
+                <button id="btn-kb-clear" class="sk-btn sk-btn-ghost" data-i18n="kb_clear">🗑 Xóa hết tài liệu</button>
+              </div>
+              <div id="kb-sources-list" class="kb-list mt-md"></div>
+            </div>
+          </div>
+
+          <div id="sub-ai-ollama" class="sub-panel">
+            <div class="sk-card">
+              <div class="card-head wrap">
+                <div>
+                  <h2 data-i18n="ai_title">🤖 AI Nội bộ (Ollama)</h2>
+                  <p class="muted-txt mt-xs" data-i18n="ai_desc">Chọn model chính trên máy bạn hoặc bấm Tự gợi ý để app tự phân tầng tốc độ.</p>
+                </div>
+                <button id="btn-ollama-auto" class="sk-btn sk-btn-sm sk-btn-cyan" data-i18n="ai_auto">✨ Tự gợi ý theo máy</button>
+              </div>
+
+              <div class="form-grid mt-md">
+                <label class="field-label">Model chính (Mặc định):</label>
+                <select id="sel-model-main" class="sk-select"></select>
+              </div>
+
+              <div class="row-gap mt-md wrap">
+                <button id="btn-ollama-check" class="sk-btn" data-i18n="ai_check">🔄 Quét lại Ollama</button>
+                <button id="btn-ollama-start" class="sk-btn sk-btn-lime" data-i18n="ai_start">▶ Bật Ollama Server</button>
+                <button id="btn-ollama-unload" class="sk-btn sk-btn-ghost" data-i18n="ai_unload">🧹 Xả VRAM/RAM</button>
+              </div>
+
+              <details class="sk-disclosure mt-md">
+                <summary class="disclosure-sum" data-i18n="ai_3tier_sum">⚙ Cấu hình chi tiết 3 tầng tốc độ & URL</summary>
+                <div class="disclosure-body">
+                  <div class="form-grid">
+                    <label class="field-label">URL Ollama Local:</label>
+                    <input type="text" id="inp-ollama-url" class="sk-input" value="http://localhost:11434" />
+
+                    <label class="field-label">⚡ Tầng 1 — Trắc nghiệm chữ nhanh:</label>
+                    <select id="sel-model-fast" class="sk-select"></select>
+
+                    <label class="field-label">👁 Tầng 2 — Đọc ảnh & Công thức (Vision):</label>
+                    <select id="sel-model-vision" class="sk-select"></select>
+
+                    <label class="field-label">🔥 Tầng 3 — Câu khó / Tự luận:</label>
+                    <select id="sel-model-reason" class="sk-select"></select>
+                  </div>
+                  <label class="sk-check mt-sm">
+                    <input type="checkbox" id="chk-auto-escalate" checked />
+                    <span>Tự động leo thang sang Tầng 3 nếu tin cậy "Thấp" hoặc là Tự luận</span>
+                  </label>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div id="sub-ai-cloud" class="sub-panel">
+            <div class="grid-2">
+              <div class="sk-card">
+                <div class="card-head">
+                  <h2 data-i18n="ds_title">💎 Kết nối DeepSeek (Web & API)</h2>
+                  <span id="ds-web-pill" class="chip chip-muted">Web chưa mở</span>
+                </div>
+                <p class="muted-txt" data-i18n="ds_desc">Đăng nhập DeepSeek 1 lần để đẩy câu hỏi sạch lấy đáp án, hoặc nhập API Key (mã hóa DPAPI).</p>
+                <div class="row-gap mt-sm">
+                  <button id="btn-ds-open-2" class="sk-btn sk-btn-acc" data-i18n="ds_open_2">🪟 Mở cửa sổ chat.deepseek.com</button>
+                </div>
+                <div class="form-grid mt-md">
+                  <label class="field-label">DeepSeek API Key:</label>
+                  <div class="row-gap">
+                    <input type="password" id="inp-ds-key" class="sk-input" placeholder="sk-... (để trống nếu không đổi)" />
+                    <button id="btn-ds-clear-key" class="sk-btn sk-btn-sm sk-btn-ghost" title="Xóa API Key">🗑</button>
+                  </div>
+                  <label class="field-label">Trạng thái Key:</label>
+                  <span id="ds-key-status" class="muted-txt">Chưa lưu key</span>
+                  <label class="field-label">Model API:</label>
+                  <input type="text" id="inp-ds-model" class="sk-input" value="deepseek-chat" />
+                </div>
+              </div>
+
+              <div class="sk-card">
+                <div class="card-head">
+                  <h2>⚡ Custom OpenAI API (Gemini / Groq / LM Studio)</h2>
+                </div>
+                <div class="form-grid mt-sm">
+                  <label class="field-label">Base URL:</label>
+                  <input type="text" id="inp-custom-url" class="sk-input" placeholder="https://generativelanguage.googleapis.com/v1beta/openai" />
+                  <label class="field-label">API Key (DPAPI):</label>
+                  <div class="row-gap">
+                    <input type="password" id="inp-custom-key" class="sk-input" placeholder="Nhập key mới để mã hóa lưu..." />
+                    <button id="btn-custom-clear-key" class="sk-btn sk-btn-sm sk-btn-ghost" title="Xóa Key">🗑</button>
+                  </div>
+                  <label class="field-label">Trạng thái Key:</label>
+                  <span id="custom-key-status" class="muted-txt">Chưa lưu key</span>
+                  <label class="field-label">Model:</label>
+                  <input type="text" id="inp-custom-model" class="sk-input" placeholder="gemini-2.5-flash / llama-3.3-70b-versatile" />
+                </div>
+                <label class="sk-check mt-md">
+                  <input type="checkbox" id="chk-custom-vision" />
+                  <span>Gửi kèm ảnh chụp màn hình tới Custom API (Multimodal)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: WORKFLOW STUDIO & BUTTON TEMPLATES -->
+        <section id="tab-lego" class="tab-panel">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="lego-flow" data-i18n="sub_lego_flow">🧱 Sơ đồ Quy trình tự động</button>
+            <button type="button" class="sub-tab" data-subtab="lego-templates" data-i18n="sub_lego_tpl">🎯 Kho Nút chụp mẫu</button>
+          </div>
+
+          <div id="sub-lego-flow" class="sub-panel active">
+            <div class="lego-toolbar sk-card">
+              <div class="row-gap wrap">
+                <select id="sel-workflow" class="sk-select wf-select"></select>
+                <button id="btn-wf-run-once" class="sk-btn sk-btn-pri" data-i18n="wf_run_once">▶ Chạy thử</button>
+                <button id="btn-wf-run-loop" class="sk-btn sk-btn-acc" data-i18n="wf_run_loop">🔁 Chạy lặp</button>
+                <button id="btn-wf-stop" class="sk-btn sk-btn-dark" data-i18n="wf_stop">⏹ Dừng</button>
+                <button id="btn-wf-save" class="sk-btn sk-btn-lime" data-i18n="wf_save">💾 Lưu</button>
+                <label class="sk-check ml-auto">
+                  <input type="checkbox" id="chk-use-wf-monitor" />
+                  <span data-i18n="wf_use_monitor">Dùng cho F8</span>
+                </label>
+              </div>
+
+              <div class="row-gap mt-sm wrap">
+                <button id="btn-wf-mode-graph" class="sk-btn sk-btn-sm sk-btn-cyan" data-i18n="wf_view_graph">🕸 Nối dây 2D</button>
+                <button id="btn-wf-mode-list" class="sk-btn sk-btn-sm" data-i18n="wf_view_list">📋 Xếp dọc</button>
+                <button id="btn-wf-undo" class="sk-btn sk-btn-sm" title="Ctrl+Z">↩ Undo</button>
+                <button id="btn-wf-redo" class="sk-btn sk-btn-sm" title="Ctrl+Y">↪ Redo</button>
+                <div class="row-gap" style="gap:4px">
+                  <button id="btn-wf-zoom-out" class="sk-btn sk-btn-sm">－</button>
+                  <span id="wf-zoom-label" class="chip chip-muted">100%</span>
+                  <button id="btn-wf-zoom-in" class="sk-btn sk-btn-sm">＋</button>
+                  <button id="btn-wf-zoom-reset" class="sk-btn sk-btn-sm">1:1</button>
+                </div>
+
+                <details class="sk-menu ml-auto">
+                  <summary class="sk-btn sk-btn-sm" data-i18n="wf_tools_menu">⋯ Công cụ & Đổi tên</summary>
+                  <div class="sk-menu-pop">
+                    <div class="menu-row">
+                      <input type="text" id="inp-workflow-name" class="sk-input" placeholder="Tên quy trình..." />
+                      <label class="field-inline">Nghỉ (s):
+                        <input type="number" id="inp-wf-delay" class="sk-input sk-input-num" step="0.1" min="0.3" max="30" value="1.0" />
+                      </label>
+                    </div>
+                    <div class="menu-actions">
+                      <button id="btn-wf-new" class="sk-btn sk-btn-sm" data-i18n="wf_new">➕ Tạo mới</button>
+                      <button id="btn-wf-del" class="sk-btn sk-btn-sm sk-btn-ghost" data-i18n="wf_del">🗑 Xóa</button>
+                      <button id="btn-wf-export" class="sk-btn sk-btn-sm" data-i18n="wf_export">⬇ Xuất</button>
+                      <button id="btn-wf-import" class="sk-btn sk-btn-sm" data-i18n="wf_import">⬆ Nhập</button>
+                      <button id="btn-wf-autowire" class="sk-btn sk-btn-sm" data-i18n="wf_autowire">🔗 Tự nối</button>
+                      <button id="btn-wf-autolayout" class="sk-btn sk-btn-sm" data-i18n="wf_autolayout">✨ Sắp gọn</button>
+                      <button id="btn-wf-clearwires" class="sk-btn sk-btn-sm sk-btn-ghost" data-i18n="wf_clearwires">✂ Cắt dây</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="lego-workspace">
+              <div class="sk-card lego-palette-col">
+                <h3 data-i18n="wf_palette_title">🧩 Kho Thẻ</h3>
+                <p class="muted-txt" data-i18n="wf_palette_hint">Bấm hoặc kéo thẻ sang sơ đồ để ghép:</p>
+                <div id="lego-palette" class="lego-palette"></div>
+              </div>
+
+              <div class="sk-card lego-canvas-col">
+                <div class="card-head">
+                  <h3 id="wf-canvas-heading" data-i18n="wf_canvas_title">🔗 Sơ đồ Nối Dây Quy Trình</h3>
+                  <span id="wf-run-status" class="chip chip-muted">Đang nghỉ</span>
+                </div>
+                <div id="flow-graph-wrap" class="flow-canvas-wrap">
+                  <div id="flow-stage" class="flow-stage">
+                    <svg id="flow-svg" class="flow-svg"></svg>
+                    <div id="flow-nodes-layer" class="flow-nodes-layer"></div>
+                    <div id="flow-cuts-layer" class="flow-cuts-layer"></div>
+                  </div>
+                  <div class="flow-wire-hint">Kéo khung để xếp • Kéo ● Ra ↔ ● Vào để nối • Bấm ✂ trên dây để cắt</div>
+                </div>
+                <div id="lego-stack" class="lego-stack" style="display:none"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="sub-lego-templates" class="sub-panel">
+            <div class="sk-card">
+              <div class="card-head wrap">
+                <h2 data-i18n="tpl_title">🎯 Kho Ảnh Nút Bấm Tùy Biến</h2>
+                <div class="row-gap wrap">
+                  <input type="text" id="inp-tpl-name" class="sk-input" style="max-width:210px" placeholder="Tên nút (vd: Nộp bài)" />
+                  <label class="field-inline" data-i18n="tpl_thresh">Ngưỡng khớp:
+                    <input type="number" id="inp-tpl-thresh" class="sk-input sk-input-num" step="0.02" min="0.50" max="0.96" value="0.78" />
+                  </label>
+                  <button id="btn-capture-tpl" class="sk-btn sk-btn-pri" data-i18n="tpl_capture">✂ Chụp nút trên màn hình</button>
+                </div>
+              </div>
+              <p class="muted-txt" data-i18n="tpl_desc">Chụp hình ảnh nút bấm bất kỳ trên web/phần mềm khác nhau, rồi chọn nút đó trong thẻ "Nhấn Nút Chụp Mẫu" để AI nhấn chính xác.</p>
+              <div id="templates-grid" class="templates-grid mt-md"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: HISTORY -->
+        <section id="tab-history" class="tab-panel">
+          <div class="sk-card">
+            <div class="card-head wrap">
+              <h2 data-i18n="hist_title">🕘 Lịch sử Giải Câu Hỏi & Xuất Ôn Tập</h2>
+              <div class="row-gap wrap">
+                <input type="text" id="inp-history-filter" class="sk-input" style="max-width:220px" placeholder="🔍 Lọc theo từ khóa..." />
+                <button id="btn-hist-md" class="sk-btn sk-btn-sm sk-btn-cyan">⬇ Markdown</button>
+                <button id="btn-hist-csv" class="sk-btn sk-btn-sm sk-btn-lime">⬇ CSV</button>
+                <button id="btn-hist-anki" class="sk-btn sk-btn-sm sk-btn-acc">⬇ Anki</button>
+                <button id="btn-hist-clear" class="sk-btn sk-btn-sm sk-btn-ghost">🗑 Xóa hết</button>
+              </div>
+            </div>
+            <div id="history-list" class="hist-list mt-sm">
+              <div class="empty-hint">Chưa có câu hỏi nào được giải trong lịch sử.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: SETTINGS & LOGS -->
+        <section id="tab-logs" class="tab-panel">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="set-general" data-i18n="sub_set_general">🎛 Cơ bản & Giao diện</button>
+            <button type="button" class="sub-tab" data-subtab="set-advanced" data-i18n="sub_set_adv">🛡 Nâng cao & Bảo mật</button>
+            <button type="button" class="sub-tab" data-subtab="set-logs" data-i18n="sub_set_logs">📜 Nhật ký hoạt động</button>
+          </div>
+
+          <div id="sub-set-general" class="sub-panel active">
+            <div class="grid-2">
+              <div class="sk-card">
+                <h2 data-i18n="set_ui_title">🌈 Giao diện & Hiệu ứng</h2>
+                <div class="form-grid mt-md">
+                  <label class="field-label">Màu viền sáng màn hình:</label>
+                  <select id="sel-glow-style" class="sk-select">
+                    <option value="aurora">🌈 Sakuga Aurora (Đa sắc mờ mượt)</option>
+                    <option value="cyber_blue">💙 Cyber Blue (Xanh Google Lens)</option>
+                    <option value="sakura">🌸 Sakura Neon (Hồng Cam Anime)</option>
+                  </select>
+                </div>
+                <div class="stack-checks mt-md">
+                  <label class="sk-check"><input type="checkbox" id="chk-glow-active-only" checked /><span>Chỉ sáng viền màn hình khi đang theo dõi (F8) / quét</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-vfx" checked /><span>✨ Bật hiệu ứng Sakuga Canvas trong cửa sổ</span></label>
+                </div>
+              </div>
+
+              <div class="sk-card">
+                <h2 data-i18n="set_title">⚙ Quét & Tự động cơ bản</h2>
+                <div class="form-grid mt-md">
+                  <label class="field-label">Chu kỳ quét (giây):</label>
+                  <input type="number" id="inp-interval" class="sk-input" step="0.1" min="0.4" max="30" value="1.0" />
+
+                  <label class="field-label">Ngưỡng tin cậy để tự Click:</label>
+                  <select id="sel-min-conf" class="sk-select">
+                    <option value="Trung bình+">Trung bình+</option>
+                    <option value="Chỉ Cao">Chỉ Cao</option>
+                  </select>
+                </div>
+                <div class="stack-checks mt-md">
+                  <label class="sk-check"><input type="checkbox" id="chk-vision" checked /><span>Bật Vision (khi cần đọc ảnh)</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-rag" checked /><span>Tự Search Web khi giải AI</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-local-rag" checked /><span>Ưu tiên Kho Tài liệu nội bộ</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-submit-cont" checked /><span>Tự bấm Gửi → Đúng → CONTINUE</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-auto-scroll" checked /><span>Tự cuộn khi gặp nhiều câu</span></label>
+                  <label class="sk-check"><input type="checkbox" id="chk-next-lesson" /><span>Tự chuyển tab bài học & Play video</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="sub-set-advanced" class="sub-panel">
+            <div class="sk-card">
+              <h2 data-i18n="set_adv_title">🛡 Tối ưu tốc độ, RAM & Bảo mật</h2>
+              <div class="checks-grid mt-md">
+                <label class="sk-check"><input type="checkbox" id="chk-signal-filter" checked /><span>Lọc khung hình nhiễu</span></label>
+                <label class="sk-check"><input type="checkbox" id="chk-skip-ans" checked /><span>Bỏ qua câu đã tích sẵn</span></label>
+                <label class="sk-check"><input type="checkbox" id="chk-low-ram" checked /><span>Xả RAM nhẹ sau khi giải</span></label>
+                <label class="sk-check"><input type="checkbox" id="chk-ensemble" /><span>Kiểm chứng chéo khi tin cậy thấp</span></label>
+                <label class="sk-check"><input type="checkbox" id="chk-pii" checked /><span>Ẩn SĐT / Email / MSSV trước khi gửi AI</span></label>
+                <label class="sk-check"><input type="checkbox" id="chk-ans-cache" checked /><span>Bật Answer Cache (&lt;5ms câu trùng)</span></label>
+              </div>
+              <div class="form-grid mt-md">
+                <label class="field-label">SearXNG URL (Tùy chọn):</label>
+                <input type="text" id="inp-searxng" class="sk-input" placeholder="http://localhost:8080" />
+              </div>
+              <div class="row-gap mt-md wrap">
+                <button id="btn-clear-cache" class="sk-btn sk-btn-sm">🧹 Xóa Cache đáp án</button>
+                <button id="btn-clear-webview" class="sk-btn sk-btn-sm sk-btn-ghost">🛡 Xóa phiên/Cookie WebView</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="sub-set-logs" class="sub-panel">
+            <div class="sk-card">
+              <div class="card-head">
+                <h2 data-i18n="logs_title">📜 Nhật ký hoạt động trực tiếp</h2>
+                <button id="btn-clear-logs" class="sk-btn sk-btn-sm" data-i18n="logs_clear">Xóa log</button>
+              </div>
+              <div id="log-feed" class="log-feed"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- FLOATING SAKUGA CHOICE PICKER MODAL -->
+  <div id="picker-backdrop" class="picker-backdrop hidden">
+    <div class="picker-modal sk-card">
+      <div class="card-head">
+        <h2 data-i18n="picker_title">🃏 Chọn Đáp Án (Nhấn phím 1–4 hoặc Click)</h2>
+        <span id="picker-source" class="chip chip-acc">AI</span>
+      </div>
+      <div id="picker-question" class="ans-question"></div>
+      <div id="picker-reason" class="ans-reason"></div>
+      <div id="picker-choices" class="picker-choices"></div>
+      <div class="row-gap mt-md">
+        <label class="sk-check">
+          <input type="checkbox" id="chk-picker-submit" checked />
+          <span data-i18n="picker_submit">Click xong tự nhấn Gửi / CONTINUE (nếu có)</span>
+        </label>
+        <button id="btn-picker-close" class="sk-btn ml-auto" data-i18n="picker_close">Đóng (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/i18n.js"></script>
+  <script src="/static/sakuga_vfx.js"></script>
+  <script src="/static/lego_builder.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
