@@ -220,6 +220,15 @@ BLOCK_CATALOG: list[dict[str, Any]] = [
         "default_params": {"mode": "auto_click"},
     },
     {
+        "type": "lens_read",
+        "title": "Đọc & Trả Đáp Án (Google Lens)",
+        "category": "ai",
+        "icon": "🔭",
+        "color": "#06b6d4",
+        "desc": "Đọc tự do mọi đề/ảnh trên màn hình rồi hiện đáp án ngay — không gò bó định dạng, không tự click.",
+        "default_params": {"instruction": "", "provider": "inherit", "use_vision": True},
+    },
+    {
         "type": "paste_answer",
         "title": "Dán Đáp Án (Điền từ / Tự luận)",
         "category": "ai",
@@ -418,6 +427,17 @@ DEFAULT_WORKFLOW_PRESETS.append(
 )
 DEFAULT_WORKFLOW_PRESETS.append(
     {
+        "id": "preset_google_lens_auto",
+        "name": "🔭 Google Lens Tự Động (Chỉ đọc màn hình -> Trả đáp án)",
+        "builtin": True,
+        "loop_delay": 1.0,
+        "blocks": [
+            _make_block("lens_read", instruction="", provider="inherit", use_vision=True),
+        ],
+    }
+)
+DEFAULT_WORKFLOW_PRESETS.append(
+    {
         "id": "preset_drag_drop_matching",
         "name": "🧲 Kéo Thả / Nối Cặp Theo Ảnh Mẫu",
         "builtin": True,
@@ -577,6 +597,7 @@ class WorkflowRunner:
         scan_fn: Callable[[Region, str], tuple[Any, list[dict[str, Any]], str, str]] = services["scan_fn"]
         click_fn: Callable[..., tuple[int, int]] = services["click_fn"]
         drag_fn: Callable[..., Any] | None = services.get("drag_fn")
+        lens_solve_fn: Callable[..., dict[str, Any]] | None = services.get("lens_solve_fn")
         ai_solver = services["ai_solver"]
         local_kb = services.get("local_kb")
         mouse_controller = services["mouse_controller"]
@@ -639,6 +660,7 @@ class WorkflowRunner:
                     scan_fn=scan_fn,
                     click_fn=click_fn,
                     drag_fn=drag_fn,
+                    lens_solve_fn=lens_solve_fn,
                     ai_solver=ai_solver,
                     local_kb=local_kb,
                     mouse_controller=mouse_controller,
@@ -745,6 +767,7 @@ class WorkflowRunner:
         scan_fn: Callable[[Region, str], tuple[Any, list[dict[str, Any]], str, str]],
         click_fn: Callable[..., tuple[int, int]],
         drag_fn: Callable[..., Any] | None,
+        lens_solve_fn: Callable[..., dict[str, Any]] | None,
         ai_solver: Any,
         local_kb: Any,
         mouse_controller: Any,
@@ -764,6 +787,35 @@ class WorkflowRunner:
             ctx["full_text"] = txt
             ctx["scan_source"] = used_src
             return f"Quét ({used_src}): {len(items)} dòng", False
+
+        if btype == "lens_read":
+            use_vis = bool(params.get("use_vision", True))
+            img = ctx.get("image")
+            items = ctx.get("ocr_items") or []
+            if img is None and not items:
+                img, items, txt, _ = scan_fn(region, "visual_ocr" if use_vis else "inherit")
+                ctx["image"], ctx["ocr_items"], ctx["full_text"] = img, items, txt
+            instr = str(params.get("instruction") or "")
+            prov = str(params.get("provider") or "inherit")
+            if lens_solve_fn is not None:
+                res = lens_solve_fn(img, items, region, custom_instruction=instr, provider_override=prov)
+            else:
+                res = ai_solver.solve_lens_screen(
+                    ocr_items=items,
+                    image=img,
+                    custom_instruction=instr,
+                    use_vision=use_vis,
+                    use_rag=bool(settings.get("use_rag", True)),
+                    local_kb=local_kb,
+                    use_local_rag=bool(settings.get("use_local_rag", True)),
+                    prefer_local_kb=bool(settings.get("prefer_local_kb", True)),
+                    searxng_url=str(settings.get("searxng_url", "")),
+                    redact_pii_enabled=bool(settings.get("privacy_redact_pii", True)),
+                    use_cache=bool(settings.get("answer_cache_enabled", True)),
+                )
+            ctx["result"] = res
+            ans_preview = f"{res.get('answer_letter') + '. ' if res.get('answer_letter') else ''}{str(res.get('answer_text') or '')[:36]}"
+            return f"Lens -> {ans_preview}", False
 
         if btype == "lookup_docs":
             items = ctx.get("ocr_items") or []

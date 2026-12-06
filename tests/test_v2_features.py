@@ -789,6 +789,102 @@ class TestV2Features(unittest.TestCase):
             self.assertEqual(len(drags), 1)
             self.assertEqual(drags[0], (58, 61, 228, 151))
 
+    def test_google_lens_auto_mode_and_lens_workflow_block(self) -> None:
+        from workflow_engine import DEFAULT_WORKFLOW_PRESETS
+
+        self.assertIn("lens_read", {b["type"] for b in BLOCK_CATALOG})
+        preset_ids = {p["id"] for p in DEFAULT_WORKFLOW_PRESETS}
+        self.assertIn("preset_google_lens_auto", preset_ids)
+
+        solver = ai_solver.AISolver(model="qwen2.5:3b")
+        solver.vision_model = "qwen2.5vl:3b"
+        img = Image.new("RGB", (240, 120), (255, 255, 255))
+
+        # 1) Image-only Lens call (no OCR text) returns clean structured result
+        with patch.object(
+            solver,
+            "_call_ollama",
+            return_value='{"question":"Tính 12 * 12","answer_letter":"","answer_text":"144","confidence":"Cao","reason":"12 nhân 12 bằng 144."}',
+        ) as mock_call:
+            res = solver.solve_lens_screen(image=img, ocr_items=[], custom_instruction="Tính nhẩm", use_vision=True)
+            self.assertTrue(res["is_quiz"])
+            self.assertEqual(res["question_type"], "lens")
+            self.assertEqual(res["answer_text"], "144")
+            self.assertEqual(res["confidence"], "Cao")
+            self.assertIsNotNone(mock_call.call_args.kwargs.get("images"))
+
+        # 2) Plain prose fallback when model omits JSON wrapper
+        with patch.object(ai_solver, "search_web_rag", return_value=[]):
+            with patch.object(solver, "_call_ollama", return_value="Thủ đô của Pháp là Paris."):
+                res2 = solver.solve_lens_screen(
+                    image=None,
+                    ocr_items=[{"index": 0, "text": "Capital of France?"}],
+                    use_vision=False,
+                    use_rag=True,
+                )
+            self.assertTrue(res2["is_quiz"])
+            self.assertEqual(res2["question_type"], "lens")
+            self.assertFalse(res2.get("_parse_error"))
+            self.assertIn("Paris", res2["answer_text"])
+
+        # 3) AppController _apply_solved_result in lens_answer mode never auto-clicks
+        with patch("app_backend.GlobalHotkeyManager.start", return_value=(True, "mocked")):
+            with tempfile.TemporaryDirectory() as td:
+                ctrl = app_backend.AppController(self_test=True, app_root=Path(td))
+                ctrl.settings["action_mode"] = "lens_answer"
+                ctrl.mouse_controller.move_and_click = MagicMock()
+                ok_apply = ctrl._apply_solved_result(
+                    {
+                        "is_quiz": True,
+                        "question_type": "lens",
+                        "question": "Thủ đô Nhật Bản?",
+                        "answer_letter": "",
+                        "answer_text": "Tokyo",
+                        "confidence": "Cao",
+                    },
+                    region=Region(left=0, top=0, width=240, height=120),
+                    ocr_items=[{"index": 0, "text": "Tokyo", "center_x": 50, "center_y": 50, "bbox": [10, 10, 90, 90]}],
+                )
+                self.assertTrue(ok_apply)
+                ctrl.mouse_controller.move_and_click.assert_not_called()
+                self.assertEqual(ctrl.last_answer["answer_text"], "Tokyo")
+                self.assertEqual(ctrl.last_answer["question_type"], "lens")
+
+        # 4) WorkflowRunner executes preset_google_lens_auto (lens_read block)
+        lens_preset = next(p for p in DEFAULT_WORKFLOW_PRESETS if p["id"] == "preset_google_lens_auto")
+        lens_called: list[str] = []
+
+        def fake_scan(_reg, _eng="inherit"):
+            return img, [{"index": 0, "text": "2 + 3 = ?", "center_x": 40, "center_y": 40}], "2 + 3 = ?", "Fake"
+
+        def fake_lens_solve(image, items, reg, custom_instruction="", provider_override=None, use_vision=True):
+            lens_called.append(f"{provider_override}|{len(items)}|{bool(image)}")
+            return {
+                "is_quiz": True,
+                "question_type": "lens",
+                "question": "2 + 3 = ?",
+                "answer_letter": "",
+                "answer_text": "5",
+                "confidence": "Cao",
+            }
+
+        res_wf = WorkflowRunner().run_once(
+            lens_preset,
+            {"region": Region(left=0, top=0, width=240, height=120)},
+            {
+                "scan_fn": fake_scan,
+                "click_fn": lambda x, y, bbox=None: (x, y),
+                "lens_solve_fn": fake_lens_solve,
+                "ai_solver": solver,
+                "mouse_controller": MouseController(dry_run=True),
+                "ocr_engine": ocr_engine.OCREngine(),
+                "settings": {"lens_prompt": ""},
+            },
+        )
+        self.assertTrue(res_wf["ok"])
+        self.assertEqual(res_wf["steps_run"], 1)
+        self.assertEqual(len(lens_called), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -386,10 +386,13 @@
     document.getElementById("sel-provider").value = s.solver_provider || "local_router";
     document.getElementById("sel-action-mode").value = s.action_mode || "auto_click";
     const useWf = Boolean(s.use_workflow_in_monitor);
+    const isLens = !useWf && s.action_mode === "lens_answer";
     document.querySelectorAll(".mode-preset").forEach((btn) => {
       let match = false;
       if (btn.dataset.mode === "workflow") {
         match = useWf;
+      } else if (btn.dataset.mode === "lens") {
+        match = isLens;
       } else if (!useWf) {
         match =
           btn.dataset.provider === (s.solver_provider || "local_router") &&
@@ -398,8 +401,15 @@
       btn.classList.toggle("active", match);
     });
     document.getElementById("home-workflow-bar")?.classList.toggle("hidden", !useWf);
+    document.getElementById("home-lens-bar")?.classList.toggle("hidden", !isLens);
     const homeWfSel = document.getElementById("sel-home-workflow");
     if (homeWfSel && s.active_workflow_id) homeWfSel.value = s.active_workflow_id;
+    const lensPromptEl = document.getElementById("inp-lens-prompt");
+    if (lensPromptEl && document.activeElement !== lensPromptEl) {
+      lensPromptEl.value = s.lens_prompt || "";
+    }
+    const lensProvEl = document.getElementById("sel-home-lens-provider");
+    if (lensProvEl) lensProvEl.value = s.solver_provider || "local_router";
     document.getElementById("inp-interval").value = s.interval ?? 1.0;
     document.getElementById("sel-min-conf").value = s.min_confidence || "Trung bình+";
     document.getElementById("inp-ollama-url").value = s.ollama_url || "http://localhost:11434";
@@ -531,6 +541,12 @@
           toast(`Đã bật: ${title}`);
           return;
         }
+        if (btn.dataset.mode === "lens") {
+          await patchSettings({ use_workflow_in_monitor: false, action_mode: "lens_answer" });
+          const title = btn.querySelector(".preset-title")?.textContent || "Google Lens Tự Động";
+          toast(`Đã bật: ${title}`);
+          return;
+        }
         const provider = btn.dataset.provider || "local_router";
         const action = btn.dataset.action || "auto_click";
         await patchSettings({
@@ -554,6 +570,19 @@
     };
     document.getElementById("btn-home-open-wf")?.addEventListener("click", () => jumpToLegoSubtab("lego-flow"));
     document.getElementById("btn-home-open-tpl")?.addEventListener("click", () => jumpToLegoSubtab("lego-templates"));
+    let lensTimer = null;
+    document.getElementById("inp-lens-prompt")?.addEventListener("input", (ev) => {
+      clearTimeout(lensTimer);
+      const val = ev.target.value;
+      lensTimer = setTimeout(() => patchSettings({ lens_prompt: val }), 320);
+    });
+    document.getElementById("inp-lens-prompt")?.addEventListener("change", (ev) => {
+      clearTimeout(lensTimer);
+      patchSettings({ lens_prompt: ev.target.value });
+    });
+    document.getElementById("sel-home-lens-provider")?.addEventListener("change", (ev) => {
+      patchSettings({ solver_provider: ev.target.value });
+    });
 
     // Close menu popovers on outside click or button action
     document.addEventListener("click", (ev) => {

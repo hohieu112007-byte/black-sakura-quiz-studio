@@ -1764,6 +1764,145 @@ YÊU CẦU QUAN TRỌNG:
             self._store_cached_answer(cache_key, result)
         return result
 
+    def solve_lens_screen(
+        self,
+        ocr_items: list[dict[str, Any]],
+        image: Image.Image | None = None,
+        custom_instruction: str = "",
+        use_vision: bool = True,
+        use_rag: bool = True,
+        local_kb: Any = None,
+        use_local_rag: bool = True,
+        prefer_local_kb: bool = True,
+        searxng_url: str = "",
+        log_fn: Callable[[str], None] | None = None,
+        redact_pii_enabled: bool = True,
+        use_cache: bool = True,
+    ) -> dict[str, Any]:
+        """Free-form Google Lens-style screen reader: reads any problem/text/image and answers immediately."""
+        if not ocr_items and image is None:
+            raise ValueError("Không có nội dung chữ hoặc ảnh trên màn hình để đọc.")
+
+        instr = normalize_whitespace(custom_instruction) or (
+            "Đọc đề bài, câu hỏi hoặc nội dung chính trên màn hình rồi trả ra đáp án chính xác, ngắn gọn, dễ hiểu nhất."
+        )
+        can_cache = bool(use_cache and ocr_items and image is None)
+        cache_key = self._make_cache_key(ocr_items or [], provider_tag=f"lens:{instr[:80]}")
+        if can_cache:
+            hit = self._get_cached_answer(cache_key, ocr_items)
+            if hit is not None:
+                return hit
+
+        ocr_lines = [
+            f"[{it.get('index', idx)}] {normalize_whitespace(str(it.get('text', '')))}"
+            for idx, it in enumerate(ocr_items or [])
+            if normalize_whitespace(str(it.get("text", "")))
+        ]
+        numbered_ocr = "\n".join(ocr_lines) if ocr_lines else "(Không có chữ OCR rõ — hãy đọc trực tiếp từ ảnh đính kèm)"
+        if redact_pii_enabled and ocr_lines:
+            numbered_ocr = redact_pii(numbered_ocr)
+
+        search_query = extract_query_from_ocr(ocr_items, max_words=26) if ocr_items else ""
+        local_results: list[dict[str, Any]] = []
+        web_results: list[dict[str, Any]] = []
+
+        if use_local_rag and local_kb is not None and getattr(local_kb, "total_chunks", 0) > 0 and search_query:
+            local_results = local_kb.search(search_query, top_k=3)
+            if local_results and log_fn:
+                log_fn(f"[Lens • Tài liệu] Tìm thấy {len(local_results)} đoạn tham khảo.")
+
+        skip_web = bool(prefer_local_kb and local_results and float(local_results[0].get("score", 0.0)) >= 1.2)
+        if use_rag and not skip_web and search_query and len(search_query.split()) >= 3:
+            if searxng_url.strip():
+                web_results = search_searxng_rag(search_query, searxng_url=searxng_url, max_results=3, log_fn=log_fn)
+            if not web_results:
+                web_results = search_web_rag(search_query, max_results=3, log_fn=log_fn)
+
+        rag_lines: list[str] = []
+        for idx, hit in enumerate(local_results, 1):
+            rag_lines.append(f"[Tài liệu {idx} - {hit.get('title', 'Doc')}] {hit.get('snippet', '')}")
+        for idx, hit in enumerate(web_results, 1):
+            rag_lines.append(f"[Web {idx} - {hit.get('title', '')}] {hit.get('snippet', '')}")
+        rag_block = "\n".join(rag_lines)
+        if redact_pii_enabled and rag_block:
+            rag_block = redact_pii(rag_block)
+
+        prompt = (
+            "Bạn là trợ lý thị giác thông minh giống Google Lens Tự Động.\n"
+            f"YÊU CẦU: {instr}\n\n"
+            f"CHỮ ĐỌC ĐƯỢC TRÊN MÀN HÌNH:\n{numbered_ocr}\n"
+            + (f"\nTHÔNG TIN THAM KHẢO:\n{rag_block}\n" if rag_block else "")
+            + "\nQUY TẮC:\n"
+            "- Không từ chối hay lọc bỏ; luôn đọc nội dung/câu hỏi/đề bài chính đang hiển thị và đưa ra câu trả lời.\n"
+            "- Nếu có lựa chọn A/B/C/D thì nêu rõ chữ cái ở `answer_letter` và nội dung đáp án ở `answer_text`.\n"
+            "- Nếu là bài toán, điền từ, dịch thuật, code, câu hỏi mở hay đoạn văn: viết đáp án ngắn gọn, trực diện ở `answer_text`.\n"
+            "Trả về JSON hợp lệ theo mẫu:\n"
+            '{"question":"Tóm tắt đề/nội dung chính","answer_letter":"","answer_text":"Đáp án chính xác & ngắn gọn","matched_ocr_index":null,"confidence":"Cao | Trung bình | Thấp","reason":"Giải thích ngắn gọn 1-2 câu"}'
+        )
+
+        send_vision = bool(use_vision and image is not None)
+        if send_vision:
+            chosen_model = self.select_model_for_task("vision")
+            ctx_budget = 3072
+        else:
+            chosen_model = self.select_model_for_task("fast_text") if self.fast_text_model else self.model
+            ctx_budget = 2560
+
+        images_payload = [prepare_image_base64(image, max_edge=MAX_VISION_EDGE)] if send_vision and image is not None else None
+        raw_response = self._call_ollama(
+            prompt,
+            images=images_payload,
+            json_mode=True,
+            num_predict=550,
+            num_ctx=ctx_budget,
+            model_override=chosen_model,
+        )
+        result = parse_json_response(raw_response)
+        if result.get("_parse_error") or not str(result.get("answer_text") or "").strip():
+            plain = normalize_whitespace(raw_response)
+            result["answer_text"] = plain or "Không đọc được nội dung."
+            result["confidence"] = "Trung bình"
+            result["_parse_error"] = False
+
+        result["is_quiz"] = True
+        result["question_type"] = "lens"
+        result["already_answered"] = False
+        if not str(result.get("question") or "").strip():
+            result["question"] = search_query or "Nội dung trên màn hình (Google Lens)"
+
+        target_items: list[dict[str, Any]] = []
+        match_method = ""
+        if ocr_items and (result.get("answer_letter") or result.get("answer_text")):
+            target_items, match_method = resolve_target_ocr_items(ocr_items, result)
+
+        rag_tags: list[str] = []
+        if local_results:
+            rag_tags.append(f"Tài liệu ({len(local_results)})")
+        if web_results:
+            rag_tags.append(f"Web ({len(web_results)})")
+
+        result["_search_query"] = search_query
+        result["_local_rag_count"] = len(local_results)
+        result["_web_rag_count"] = len(web_results)
+        result["_rag_count"] = len(local_results) + len(web_results)
+        result["_rag_summary"] = "Google Lens • " + (" + ".join(rag_tags) if rag_tags else chosen_model)
+        result["_local_excerpts"] = [
+            {"title": r.get("title", ""), "snippet": r.get("snippet", ""), "score": r.get("score", 0.0)}
+            for r in local_results
+        ]
+        result["_web_excerpts"] = [
+            {"title": r.get("title", ""), "snippet": r.get("snippet", "")}
+            for r in web_results
+        ]
+        result["_target_items"] = target_items
+        result["_target_item"] = target_items[0] if target_items else None
+        result["_match_method"] = match_method
+        result["_raw_response"] = raw_response
+        result["_model_used"] = chosen_model
+        if can_cache:
+            self._store_cached_answer(cache_key, result)
+        return result
+
     def solve_with_openai_compatible(
         self,
         ocr_items: list[dict[str, Any]],
@@ -1775,12 +1914,16 @@ YÊU CẦU QUAN TRỌNG:
         extra_context: str = "",
         redact_pii_enabled: bool = True,
         use_cache: bool = True,
+        lens_mode: bool = False,
+        custom_instruction: str = "",
     ) -> dict[str, Any]:
-        """Solve a quiz using any OpenAI-compatible chat/completions endpoint (Gemini, Groq, OpenRouter, LM Studio)."""
+        """Solve a quiz or free-form Lens screen using any OpenAI-compatible chat/completions endpoint."""
         safe_base = validate_http_url(base_url, allow_empty=False)
         eff_model = (model or "gpt-4o-mini").strip()
-        cache_key = self._make_cache_key(ocr_items, provider_tag=f"oai:{safe_base}:{eff_model}")
-        if use_cache:
+        mode_tag = f"lens:{custom_instruction[:40]}" if lens_mode else "quiz"
+        can_cache = bool(use_cache and ocr_items and not (lens_mode and image is not None))
+        cache_key = self._make_cache_key(ocr_items or [], provider_tag=f"oai:{mode_tag}:{safe_base}:{eff_model}")
+        if can_cache:
             hit = self._get_cached_answer(cache_key, ocr_items)
             if hit is not None:
                 return hit
@@ -1794,15 +1937,26 @@ YÊU CẦU QUAN TRỌNG:
             lines = redact_pii(lines)
             extra_context = redact_pii(extra_context)
         ctx = f"\nTÀI LIỆU THAM KHẢO:\n{extra_context.strip()}\n" if extra_context.strip() else ""
-        prompt = (
-            "Giải chính xác câu hỏi dưới đây trên màn hình.\n"
-            f"{ctx}\nNỘI DUNG:\n{lines}\n\n"
-            "CHỈ trả về 1 khối JSON hợp lệ:\n"
-            '{"is_quiz":true,"question_type":"single_choice|multi_choice|true_false|essay",'
-            '"question":"...","answer_letter":"B","answer_letters":["B"],'
-            '"answer_text":"...","matched_ocr_index":2,"matched_ocr_indices":[2],"confidence":"Cao","reason":"..."}'
-        )
-        img_b64 = prepare_image_base64(image, max_edge=MAX_VISION_EDGE) if use_vision and image is not None else None
+        if lens_mode:
+            instr = normalize_whitespace(custom_instruction) or (
+                "Đọc đề bài / câu hỏi / nội dung chính trên màn hình và trả ra đáp án chính xác, ngắn gọn nhất."
+            )
+            prompt = (
+                f"Trợ lý Google Lens: {instr}\n"
+                f"{ctx}\nNỘI DUNG:\n{lines or '(Xem ảnh đính kèm)'}\n\n"
+                "Trả về JSON: "
+                '{"question":"Tóm tắt đề","answer_letter":"","answer_text":"Đáp án ngắn gọn","matched_ocr_index":null,"confidence":"Cao","reason":"Giải thích ngắn"}'
+            )
+        else:
+            prompt = (
+                "Giải chính xác câu hỏi dưới đây trên màn hình.\n"
+                f"{ctx}\nNỘI DUNG:\n{lines}\n\n"
+                "CHỈ trả về 1 khối JSON hợp lệ:\n"
+                '{"is_quiz":true,"question_type":"single_choice|multi_choice|true_false|fill_blank|matching|essay",'
+                '"question":"...","answer_letter":"B","answer_letters":["B"],'
+                '"answer_text":"...","matched_ocr_index":2,"matched_ocr_indices":[2],"confidence":"Cao","reason":"..."}'
+            )
+        img_b64 = prepare_image_base64(image, max_edge=MAX_VISION_EDGE) if (use_vision or (lens_mode and not ocr_items)) and image is not None else None
         raw = call_openai_compatible_api(
             prompt=prompt,
             api_key=api_key,
@@ -1811,19 +1965,26 @@ YÊU CẦU QUAN TRỌNG:
             image_b64=img_b64,
         )
         result = parse_json_response(raw)
+        if lens_mode:
+            if result.get("_parse_error") or not str(result.get("answer_text") or "").strip():
+                result["answer_text"] = normalize_whitespace(raw)
+                result["confidence"] = "Trung bình"
+                result["_parse_error"] = False
+            result["is_quiz"] = True
+            result["question_type"] = "lens"
         if not result.get("question") and ocr_items:
             result["question"] = extract_query_from_ocr(ocr_items, max_words=24)
         t_items: list[dict[str, Any]] = []
         m_method = ""
-        if result.get("is_quiz") and result.get("question_type") != "essay":
+        if result.get("is_quiz") and result.get("question_type") != "essay" and ocr_items:
             t_items, m_method = resolve_target_ocr_items(ocr_items, result)
         result["_target_items"] = t_items
         result["_target_item"] = t_items[0] if t_items else None
         result["_match_method"] = m_method
         result["_raw_response"] = raw
         result["_model_used"] = eff_model
-        result["_rag_summary"] = f"OpenAI API ({eff_model})"
-        if use_cache:
+        result["_rag_summary"] = ("Google Lens • " if lens_mode else "") + f"OpenAI API ({eff_model})"
+        if can_cache:
             self._store_cached_answer(cache_key, result)
         return result
 

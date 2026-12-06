@@ -334,6 +334,23 @@
       };
 
       switch (blk.type) {
+        case "lens_read":
+          addInput("instruction", "Ghi chú AI", "AI Prompt", "text", {
+            placeholder: en ? "e.g. Solve step by step, translate..." : "vd: Giải chi tiết, dịch tiếng Việt...",
+          });
+          addInput("provider", "Nguồn AI", "AI Provider", "select", {
+            options: [
+              ["inherit", en ? "Default setting" : "Theo cài đặt chung"],
+              ["local_router", "Local AI Router (Ollama)"],
+              ["deepseek_web", "DeepSeek Web"],
+              ["deepseek_api", "DeepSeek API"],
+              ["custom_openai", "OpenAI / Gemini / Custom"],
+              ["quick_docs", en ? "Quick Docs" : "Tra nhanh Docs"],
+              ["quick_web", en ? "Quick Web" : "Tra nhanh Web"],
+            ],
+          });
+          addInput("use_vision", "Gửi kèm ảnh", "Send Image", "checkbox");
+          break;
         case "scan":
           addInput("engine", "Chế độ", "Engine", "select", {
             options: [

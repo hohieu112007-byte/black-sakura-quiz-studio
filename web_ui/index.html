@@ -79,21 +79,21 @@
                   <span class="muted-txt" data-i18n="sec_modes_hint">Chọn 1 kiểu phù hợp nhu cầu</span>
                 </div>
                 <div class="mode-presets">
-                  <button type="button" class="mode-preset" data-mode="workflow">
-                    <div class="preset-title" data-i18n="preset_wf_t">🎯 Auto-Click Ảnh & Quy trình</div>
-                    <div class="preset-desc" data-i18n="preset_wf_d">Nhận diện nút trên ảnh bạn gửi rồi làm theo chuỗi bước</div>
+                  <button type="button" class="mode-preset" data-mode="lens">
+                    <div class="preset-title" data-i18n="preset_lens_t">🔭 Google Lens Tự Động</div>
+                    <div class="preset-desc" data-i18n="preset_lens_d">Đọc bất kỳ màn hình nào và trả đáp án ngay</div>
                   </button>
                   <button type="button" class="mode-preset" data-mode="ai" data-provider="local_router" data-action="auto_click">
                     <div class="preset-title" data-i18n="preset_auto_t">🤖 AI Tự giải (Đa dạng)</div>
                     <div class="preset-desc" data-i18n="preset_auto_d">Trắc nghiệm, điền chỗ trống, nối cặp, tự luận</div>
                   </button>
+                  <button type="button" class="mode-preset" data-mode="workflow">
+                    <div class="preset-title" data-i18n="preset_wf_t">🎯 Auto-Click Ảnh & Quy trình</div>
+                    <div class="preset-desc" data-i18n="preset_wf_d">Nhận diện nút trên ảnh bạn gửi rồi làm theo chuỗi bước</div>
+                  </button>
                   <button type="button" class="mode-preset" data-mode="ai" data-provider="local_router" data-action="show_picker">
                     <div class="preset-title" data-i18n="preset_pick_t">🃏 Hiện bảng chọn</div>
                     <div class="preset-desc" data-i18n="preset_pick_d">Gợi ý đáp án để bạn bấm phím 1–4 hoặc click</div>
-                  </button>
-                  <button type="button" class="mode-preset" data-mode="ai" data-provider="deepseek_web" data-action="auto_click">
-                    <div class="preset-title" data-i18n="preset_ds_t">💎 Dùng DeepSeek</div>
-                    <div class="preset-desc" data-i18n="preset_ds_d">Gửi câu hỏi sạch lên DeepSeek lấy đáp án</div>
                   </button>
                 </div>
 
@@ -101,6 +101,18 @@
                   <select id="sel-home-workflow" class="sk-select"></select>
                   <button id="btn-home-open-wf" type="button" class="sk-btn sk-btn-sm sk-btn-acc" data-i18n="btn_home_open_wf">🧱 Sửa quy trình</button>
                   <button id="btn-home-open-tpl" type="button" class="sk-btn sk-btn-sm sk-btn-pri" data-i18n="btn_home_open_tpl">🖼 Nút ảnh</button>
+                </div>
+
+                <div id="home-lens-bar" class="home-wf-bar hidden">
+                  <input id="inp-lens-prompt" type="text" class="sk-input" placeholder="Ghi chú tùy chọn (vd: Giải chi tiết, Dịch tiếng Việt...)" style="flex:1; min-width:180px;">
+                  <select id="sel-home-lens-provider" class="sk-select" style="max-width:210px;">
+                    <option value="local_router">Local AI Router</option>
+                    <option value="deepseek_web">DeepSeek Web</option>
+                    <option value="deepseek_api">DeepSeek API</option>
+                    <option value="custom_openai">OpenAI / Gemini / Custom</option>
+                    <option value="quick_docs">Tra nhanh Docs</option>
+                    <option value="quick_web">Tra nhanh Web</option>
+                  </select>
                 </div>
 
                 <div class="divider"></div>
@@ -159,6 +171,7 @@
                     <div>
                       <label class="field-label" data-i18n="lbl_action">Khi có đáp án thì:</label>
                       <select id="sel-action-mode" class="sk-select">
+                        <option value="lens_answer">🔭 Google Lens Tự Động (Chỉ đọc & trả đáp án)</option>
                         <option value="auto_click">🎯 Tự động Click + Gửi/Continue</option>
                         <option value="show_picker">🃏 Hiện Bảng Option để tôi chọn</option>
                         <option value="copy_only">📋 Chỉ copy vào Clipboard</option>

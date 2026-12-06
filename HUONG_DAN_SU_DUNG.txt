@@ -15,10 +15,10 @@
    - F10 : Dừng khẩn cấp mọi tác vụ (hoặc rê chuột sát góc màn hình để kích hoạt FAILSAFE)
 
 3. 4 CHẾ ĐỘ SỬ DỤNG CHÍNH Ở TRANG CHỦ
+   - Google Lens Tự Động         : Đọc tự do mọi văn bản/hình ảnh trên màn hình và hiện đáp án ngay (không bị bó vào trắc nghiệm)
+   - AI Tự giải (Đa dạng)       : Đọc & giải Trắc nghiệm, Điền chỗ trống, Kéo nối cặp, Tự luận rồi tự click
    - Auto-Click Ảnh & Quy trình : Tự nhận diện ảnh nút bạn gửi/chụp và chạy chuỗi bước tùy biến (hợp mọi game/web/app)
-   - AI Tự giải (Đa dạng)       : Đọc & giải Trắc nghiệm, Điền chỗ trống, Kéo nối cặp, Tự luận
-   - Hiện bảng chọn             : Gợi ý đáp án để bạn tự bấm phím 1-4
-   - Dùng DeepSeek              : Lọc sạch câu hỏi + đáp án rồi gửi lên DeepSeek Web/API
+   - Hiện bảng chọn             : Gợi ý đáp án để bạn tự bấm phím 1-4 (hoặc đổi sang DeepSeek trong Nguồn AI)
 
    * Mẹo tải ảnh nút để Auto-Click: Vào Quy trình -> Kho Nút chụp mẫu -> bấm "Tải ảnh từ máy" hoặc chụp Win+Shift+S rồi bấm Ctrl+V dán thẳng vào app!
 

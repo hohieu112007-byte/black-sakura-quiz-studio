@@ -707,7 +707,7 @@ html[data-theme="dark"] .option-card.selected { background: #2d1822; }
 .hud-body { margin: 0; padding: 6px; background: var(--sk-paper); overflow: hidden; }
 .hud-shell { padding: 8px 10px !important; box-shadow: 2px 2px 0 var(--sk-ink) !important; border: var(--sk-border-strong) !important; }
 .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
-.hud-answer { font-weight: 900; font-size: 0.88rem; color: var(--sk-pri); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 7px; }
+.hud-answer { font-weight: 900; font-size: 0.88rem; color: var(--sk-pri); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 7px; line-height: 1.25; }
 .hud-actions { display: flex; gap: 5px; justify-content: space-between; }
 
 /* Floating Sakuga Choice Picker */

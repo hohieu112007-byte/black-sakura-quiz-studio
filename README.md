@@ -22,12 +22,12 @@
 ## Tính năng nổi bật
 
 - **Giao diện sạch, phân tầng trực quan (Topbar + Sidebar + Sub-tabs + Mini HUD):**
-  - 4 thẻ chọn chế độ tức thì cho mọi nhu cầu: **Auto-Click Ảnh & Quy trình**, **AI Tự giải (Đa dạng)**, **Hiện bảng chọn (phím 1–4)**, **Dùng DeepSeek**.
+  - 4 thẻ chọn chế độ tức thì cho mọi nhu cầu: **🔭 Google Lens Tự Động** (đọc bất kỳ màn hình/ảnh/văn bản nào và trả đáp án ngay không ép click), **🤖 AI Tự giải (Đa dạng)**, **🎯 Auto-Click Ảnh & Quy trình**, **🃏 Hiện bảng chọn (phím 1–4)**.
   - Các thiết lập chuyên sâu được gom vào mục mở rộng gọn gàng và **Mini HUD nổi trên cùng** (`🪟 HUD`).
   - Hỗ trợ song ngữ **Tiếng Việt / Tiếng Anh (`VI / EN`)** và giao diện **Sáng / Tối**.
 - **Auto-Click Theo Ảnh Nút Gửi Lên & Bộ Quy Trình Đa Năng (`template_matcher.py`, `workflow_engine.py`):**
   - **Tải ảnh nút từ máy**, **dán trực tiếp `Ctrl+V` từ Clipboard**, hoặc **cắt chụp từ màn hình**, hỗ trợ đa tỷ lệ DPI (`0.80x`–`1.22x`) và thử `🔍 Tìm thử` / `🎯 Tìm & Click` tức thì.
-  - **18 thẻ ghép nối dây 2D** chia 3 nhóm (`Auto-Click`, `Điều khiển`, `AI & Học`), gồm các thẻ mới: **Nếu Thấy Ảnh Nút** (rẽ nhánh Đúng/Sai), **Nhấn Nút Theo Ảnh** (Trái/Đúp/Phải + lệch tọa độ), **Click Tọa Độ / Lặp**, **Kéo Thả (Ảnh / Offset)**, **Nhập / Dán Chữ**, **Chờ Điều Kiện** (thấy ảnh / mất ảnh / chứa chữ).
+  - **19 thẻ ghép nối dây 2D** chia 3 nhóm (`Auto-Click`, `Điều khiển`, `AI & Học`), gồm thẻ mới **🔭 Google Lens Đọc & Trả Đáp Án** (`lens_read` — 1 thẻ duy nhất đọc tự do không cần chọn vùng trắc nghiệm), **Nếu Thấy Ảnh Nút** (rẽ nhánh Đúng/Sai), **Nhấn Nút Theo Ảnh** (Trái/Đúp/Phải + lệch tọa độ), **Click Tọa Độ / Lặp**, **Kéo Thả (Ảnh / Offset)**, **Nhập / Dán Chữ**, **Chờ Điều Kiện** (thấy ảnh / mất ảnh / chứa chữ).
 - **AI Giải Đa Định Dạng (OS-level):**
   - Hỗ trợ **Trắc nghiệm chọn 1 (`single_choice`)**, **Checkbox chọn nhiều (`multi_choice`)**, **Đúng/Sai (`true_false`)**, **Điền chỗ trống / Điền số (`fill_blank`)**, **Nối cặp / Kéo thả (`matching`)** và **Tự luận (`essay`)**.
 - **2 Tùy chọn đọc màn hình (OS-level) & Hỗ trợ đa màn hình DPI:**

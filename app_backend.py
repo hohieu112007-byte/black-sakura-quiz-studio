@@ -263,6 +263,7 @@ class AppController:
             "screen_glow_enabled": True,
             "screen_glow_active_only": True,
             "screen_glow_style": "aurora",
+            "lens_prompt": "",
             "theme": "paper",
             "lang": "vi",
             "active_workflow_id": "preset_mcq_standard",
@@ -894,6 +895,8 @@ class AppController:
         ocr_items: list[dict[str, Any]],
         image: Image.Image | None = None,
         extra_context: str = "",
+        lens_mode: bool = False,
+        custom_instruction: str = "",
     ) -> dict[str, Any]:
         base_url = str(self.settings.get("custom_api_url") or "").strip()
         if not base_url:
@@ -908,7 +911,128 @@ class AppController:
             extra_context=extra_context,
             redact_pii_enabled=bool(self.settings.get("privacy_redact_pii", True)),
             use_cache=bool(self.settings.get("answer_cache_enabled", True)),
+            lens_mode=lens_mode,
+            custom_instruction=custom_instruction,
         )
+
+    def _run_lens_solve(
+        self,
+        img: Any,
+        items: list[dict[str, Any]],
+        region: Region,
+        custom_instruction: str | None = None,
+        provider_override: str | None = None,
+    ) -> dict[str, Any]:
+        """Free-form Google Lens solve: reads screen text/image with no rigid quiz filter & no auto-click."""
+        instr = custom_instruction if custom_instruction is not None else str(self.settings.get("lens_prompt") or "")
+        provider = provider_override or str(self.settings.get("solver_provider") or "local_router")
+        if provider == "inherit":
+            provider = str(self.settings.get("solver_provider") or "local_router")
+        redact = bool(self.settings.get("privacy_redact_pii", True))
+
+        if provider == "quick_docs":
+            lk = self.ai_solver.quick_lookup_docs(items, local_kb=self.local_kb, top_k=4)
+            self.last_lookup = lk
+            self.ws_hub.broadcast("lookup", lk)
+            res = dict(lk.get("result") or {})
+            if not res.get("answer_text"):
+                ex = lk.get("excerpts") or []
+                res = {
+                    "question": lk.get("query") or "Tra tài liệu (Google Lens)",
+                    "answer_letter": "",
+                    "answer_text": ex[0]["snippet"] if ex else "Không tìm thấy đoạn khớp trong tài liệu.",
+                    "confidence": "Cao" if ex else "Thấp",
+                    "reason": f"Khớp từ tài liệu ({len(ex)} đoạn).",
+                }
+            res["is_quiz"] = True
+            res["question_type"] = "lens"
+            res["_rag_summary"] = "Google Lens • Tài liệu"
+        elif provider == "quick_web":
+            lk = self.ai_solver.quick_lookup_search(
+                items, searxng_url=str(self.settings.get("searxng_url") or ""), max_results=4, synthesize=True
+            )
+            self.last_lookup = lk
+            self.ws_hub.broadcast("lookup", lk)
+            res = dict(lk.get("result") or {})
+            if not res.get("answer_text"):
+                ex = lk.get("excerpts") or []
+                res = {
+                    "question": lk.get("query") or "Tra Web (Google Lens)",
+                    "answer_letter": "",
+                    "answer_text": ex[0]["snippet"] if ex else "Không tìm thấy kết quả web phù hợp.",
+                    "confidence": "Trung bình" if ex else "Thấp",
+                    "reason": f"Search Web ({len(ex)} kết quả).",
+                }
+            res["is_quiz"] = True
+            res["question_type"] = "lens"
+            res["_rag_summary"] = "Google Lens • Web Search"
+        elif provider in ("deepseek_web", "deepseek_api"):
+            from security_utils import redact_pii as _redact_pii
+            from ai_solver import extract_query_from_ocr, parse_json_response
+
+            raw_lines = "\n".join(
+                normalize_whitespace(str(it.get("text", "")))
+                for it in (items or [])
+                if normalize_whitespace(str(it.get("text", "")))
+            )
+            if redact and raw_lines:
+                raw_lines = _redact_pii(raw_lines)
+            eff_instr = normalize_whitespace(instr) or "Đọc nội dung/câu hỏi dưới đây và trả ra đáp án chính xác, ngắn gọn nhất."
+            ds_prompt = f"{eff_instr}\n\nNỘI DUNG MÀN HÌNH:\n{raw_lines or '(Trống)'}"
+            ds_key = (self._deepseek_api_key or "").strip()
+            if provider == "deepseek_web" or not ds_key:
+                ok_ds, raw_ds = self.deepseek_bridge.send_and_wait_reply(ds_prompt, timeout_sec=45.0, stop_event=self.stop_event)
+                if not ok_ds and ds_key:
+                    raw_ds = call_deepseek_api(
+                        ds_prompt,
+                        api_key=ds_key,
+                        base_url=str(self.settings.get("deepseek_api_url") or "https://api.deepseek.com"),
+                        model=str(self.settings.get("deepseek_api_model") or "deepseek-chat"),
+                    )
+                elif not ok_ds:
+                    raise RuntimeError(raw_ds)
+            else:
+                raw_ds = call_deepseek_api(
+                    ds_prompt,
+                    api_key=ds_key,
+                    base_url=str(self.settings.get("deepseek_api_url") or "https://api.deepseek.com"),
+                    model=str(self.settings.get("deepseek_api_model") or "deepseek-chat"),
+                )
+            parsed = parse_deepseek_reply(raw_ds, items or [], region=region)
+            if not str(parsed.get("answer_text") or "").strip():
+                jres = parse_json_response(raw_ds)
+                parsed["answer_text"] = str(jres.get("answer_text") or "").strip() or normalize_whitespace(raw_ds)
+            res = parsed
+            res["is_quiz"] = True
+            res["question_type"] = "lens"
+            if not res.get("question"):
+                res["question"] = extract_query_from_ocr(items or [], max_words=24) or "Nội dung trên màn hình"
+            res["_rag_summary"] = "Google Lens • DeepSeek"
+        elif provider == "custom_openai":
+            res = self._solve_via_custom_openai(
+                items, image=img, lens_mode=True, custom_instruction=instr
+            )
+        else:
+            res = self.ai_solver.solve_lens_screen(
+                ocr_items=items,
+                image=img,
+                custom_instruction=instr,
+                use_vision=bool(self.settings.get("use_vision", True)),
+                use_rag=bool(self.settings.get("use_rag", True)),
+                local_kb=self.local_kb,
+                use_local_rag=bool(self.settings.get("use_local_rag", True)),
+                prefer_local_kb=bool(self.settings.get("prefer_local_kb", True)),
+                searxng_url=str(self.settings.get("searxng_url") or ""),
+                log_fn=lambda m: self.log(m, "muted"),
+                redact_pii_enabled=redact,
+                use_cache=bool(self.settings.get("answer_cache_enabled", True)),
+            )
+
+        self._publish_answer(res)
+        preview = f"{res.get('answer_letter') + '. ' if res.get('answer_letter') else ''}{str(res.get('answer_text') or '')[:60]}"
+        self.log(f"[Google Lens] {preview}", "success")
+        self.set_status("✦ Google Lens: Đã trả đáp án", "ready")
+        return res
 
     def _maybe_ensemble_crosscheck(
         self,
@@ -1256,6 +1380,10 @@ class AppController:
         q_type = result.get("question_type") or "single_choice"
         conf = result.get("confidence") or "Thấp"
 
+        if action_mode == "lens_answer":
+            self.log(f"{label_prefix}[Google Lens] {str(result.get('answer_text') or '')[:60]}", "success")
+            return True
+
         if q_type == "matching" and result.get("action_pairs") and action_mode == "auto_click":
             pool = ocr_items or []
             if not pool:
@@ -1368,6 +1496,13 @@ class AppController:
                 reg = self._ensure_region()
                 self._sync_screen_glow("thinking")
                 self.set_status("Đang quét 1 lần...", "running")
+                if str(self.settings.get("action_mode") or "") == "lens_answer":
+                    img, items, _full_txt, _src = self.scan_screen(reg)
+                    if not items and img is None:
+                        self.log("Google Lens: Không thấy nội dung để đọc.", "warn")
+                        return
+                    self._run_lens_solve(img, items, reg)
+                    return
                 provider = str(self.settings.get("solver_provider") or "local_router")
                 if provider == "quick_docs":
                     self.run_quick_docs(open_picker=(self.settings.get("action_mode") == "show_picker"))
@@ -1473,6 +1608,7 @@ class AppController:
             "scan_fn": self.scan_screen,
             "click_fn": self.click_target,
             "drag_fn": self.drag_target,
+            "lens_solve_fn": self._run_lens_solve,
             "ai_solver": self.ai_solver,
             "local_kb": self.local_kb,
             "mouse_controller": self.mouse_controller,
@@ -1696,6 +1832,33 @@ class AppController:
                 self._prev_delta_image = raw_img
 
                 img, items, full_text, src = self.scan_screen(region, pre_captured_image=raw_img)
+
+                # Free-form Automatic Google Lens mode: skip rigid quiz filters, read & return answer immediately
+                if str(self.settings.get("action_mode") or "") == "lens_answer":
+                    has_text = len(normalize_whitespace(full_text)) >= 4
+                    should_run_lens = False
+                    if has_text:
+                        l_state, l_sim = self.stability_tracker.evaluate(full_text)
+                        if l_state == "waiting_stability":
+                            sleep_sec = min(interval, 0.50)
+                            self.set_status(f"🔭 Google Lens đang ổn định ({l_sim:.0%})...", "warn")
+                        elif l_state == "stable_new":
+                            should_run_lens = True
+                    elif bool(self.settings.get("use_vision", True)) and delta >= 3.0:
+                        should_run_lens = True
+
+                    if should_run_lens and self.solve_lock.acquire(blocking=False):
+                        try:
+                            self._sync_screen_glow("thinking")
+                            self.set_status("🔭 Google Lens đang đọc & trả đáp án...", "running")
+                            self._run_lens_solve(img, items, region)
+                            self.stability_tracker.mark_answered(full_text or f"img_delta_{time.monotonic():.1f}")
+                        finally:
+                            self.solve_lock.release()
+                            self._sync_screen_glow("monitoring")
+                    self.stop_event.wait(sleep_sec)
+                    continue
+
                 quiz_ui_now = has_active_quiz_ui(img, region, items, full_text)
 
                 passed, filter_reason = is_potential_quiz(
