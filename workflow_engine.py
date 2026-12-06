@@ -38,9 +38,146 @@ DEFAULT_WORKFLOWS_PATH = _APP_ROOT / "workflows" / "workflows.json"
 
 BLOCK_CATALOG: list[dict[str, Any]] = [
     {
+        "type": "if_template",
+        "title": "Nếu Thấy Ảnh Nút",
+        "category": "auto",
+        "icon": "🔍",
+        "color": "#ec4899",
+        "desc": "Tìm ảnh nút đã gửi/chụp: Có thì click & đi nhánh Đúng ●, không thấy rẽ nhánh Sai ●.",
+        "default_params": {
+            "template_id": "",
+            "timeout_sec": 2.5,
+            "auto_click": True,
+            "click_type": "left",
+        },
+    },
+    {
+        "type": "click_template",
+        "title": "Nhấn Nút Theo Ảnh",
+        "category": "auto",
+        "icon": "🖼",
+        "color": "#e11d48",
+        "desc": "Tìm đúng ảnh nút đã tải lên/chụp trên màn hình rồi nhấn (Trái/Đúp/Phải + lệch tọa độ).",
+        "default_params": {
+            "template_id": "",
+            "timeout_sec": 3.0,
+            "optional": True,
+            "click_type": "left",
+            "offset_x": 0,
+            "offset_y": 0,
+        },
+    },
+    {
+        "type": "click_point",
+        "title": "Click Tọa Độ / Lặp",
+        "category": "auto",
+        "icon": "📍",
+        "color": "#f43f5e",
+        "desc": "Click cố định theo % vị trí vùng quét, hỗ trợ click lặp nhiều lần như Auto-Clicker.",
+        "default_params": {
+            "x_pct": 50,
+            "y_pct": 50,
+            "click_type": "left",
+            "repeat": 1,
+            "interval_sec": 0.2,
+        },
+    },
+    {
+        "type": "drag_template",
+        "title": "Kéo Thả (Ảnh / Offset)",
+        "category": "auto",
+        "icon": "🧲",
+        "color": "#8b5cf6",
+        "desc": "Kéo từ ảnh nguồn sang ảnh đích hoặc kéo lệch (offset_x, offset_y) pixel.",
+        "default_params": {
+            "from_template_id": "",
+            "to_template_id": "",
+            "offset_x": 0,
+            "offset_y": 0,
+            "duration_sec": 0.35,
+        },
+    },
+    {
+        "type": "type_text",
+        "title": "Nhập / Dán Chữ",
+        "category": "auto",
+        "icon": "⌨",
+        "color": "#0284c7",
+        "desc": "Tùy chọn click ô nhập theo ảnh mẫu rồi dán đoạn chữ cố định + nhấn Enter.",
+        "default_params": {"template_id": "", "text": "", "press_enter": False},
+    },
+    {
+        "type": "click_text_button",
+        "title": "Nhấn Nút Theo Chữ",
+        "category": "auto",
+        "icon": "🔴",
+        "color": "#dc2626",
+        "desc": "Tìm và nhấn nút chứa chữ bất kỳ (vd: Xác nhận, Tiếp tục, Gửi, Play, Nhận...).",
+        "default_params": {"text": "Tiếp tục", "red_only": False, "timeout_sec": 2.0, "optional": True},
+    },
+    {
+        "type": "scroll",
+        "title": "Cuộn Trang",
+        "category": "auto",
+        "icon": "🖱",
+        "color": "#0d9488",
+        "desc": "Cuộn xuống (nấc âm) hoặc lên (nấc dương) sau khi xử lý xong.",
+        "default_params": {"notches": -5, "steps": 6},
+    },
+    {
+        "type": "press_key",
+        "title": "Nhấn Phím Tắt",
+        "category": "auto",
+        "icon": "⌨",
+        "color": "#4f46e5",
+        "desc": "Gửi phím tắt Windows/Trình duyệt (vd: Enter, Space, PageDown, Ctrl+V).",
+        "default_params": {"keys": "enter"},
+    },
+    {
+        "type": "wait_condition",
+        "title": "Chờ Điều Kiện",
+        "category": "control",
+        "icon": "⏳",
+        "color": "#d97706",
+        "desc": "Đợi thấy ảnh nút, mất ảnh loading, thấy chữ hoặc báo Đúng (rẽ nhánh Đúng/Sai).",
+        "default_params": {
+            "condition": "template_visible",
+            "value": "",
+            "timeout_sec": 5.0,
+            "on_fail": "continue",
+        },
+    },
+    {
+        "type": "delay",
+        "title": "Nghỉ (Giây)",
+        "category": "control",
+        "icon": "⏱",
+        "color": "#f59e0b",
+        "desc": "Tạm dừng chính xác theo số giây tùy chỉnh.",
+        "default_params": {"seconds": 1.0},
+    },
+    {
+        "type": "branch_confidence",
+        "title": "Rẽ Nhánh Tin Cậy",
+        "category": "control",
+        "icon": "🔀",
+        "color": "#9333ea",
+        "desc": "Đạt mức Cao đi cổng Cao ●, chưa đạt rẽ sang cổng Thấp ●.",
+        "default_params": {"min_level": "Cao"},
+    },
+    {
+        "type": "wait_video_end",
+        "title": "Chờ Video Xong",
+        "category": "control",
+        "icon": "🎬",
+        "color": "#db2777",
+        "desc": "Tự Play video nếu đang dừng và chờ tới khi xong hoặc hiện câu hỏi.",
+        "default_params": {"timeout_sec": 30.0, "auto_play": True},
+    },
+    {
         "type": "scan",
         "title": "Quét màn hình",
-        "category": "scan",
+        "category": "ai",
         "icon": "👁",
         "color": "#00b8d9",
         "desc": "Đọc chữ theo Option 1 (PC/UIA nhanh) hoặc Option 2 (Ảnh OCR).",
@@ -70,109 +207,32 @@ BLOCK_CATALOG: list[dict[str, Any]] = [
         "category": "ai",
         "icon": "🧠",
         "color": "#7928ca",
-        "desc": "Giải câu hỏi bằng Local AI Router hoặc đẩy sang DeepSeek.",
+        "desc": "Giải đa định dạng (Trắc nghiệm, Điền từ, Nối cặp, Tự luận) bằng Local AI / DeepSeek.",
         "default_params": {"provider": "local_router", "tier": "auto", "use_vision": True},
     },
     {
         "type": "answer_action",
-        "title": "Xử lý Đáp án",
-        "category": "action",
+        "title": "Xử lý Đáp án AI",
+        "category": "ai",
         "icon": "🎯",
         "color": "#ff3366",
-        "desc": "Tự click đáp án, mở Bảng chọn để người dùng bấm, hoặc chỉ Copy.",
+        "desc": "Tự click trắc nghiệm, dán từ điền, kéo nối cặp hoặc hiện Bảng chọn.",
         "default_params": {"mode": "auto_click"},
     },
     {
-        "type": "click_template",
-        "title": "Nhấn Nút Chụp Mẫu",
-        "category": "action",
-        "icon": "🖼",
-        "color": "#e11d48",
-        "desc": "Tìm ảnh nút đã chụp (Nộp bài, Xác nhận, Tiếp...) rồi nhấn chính xác.",
-        "default_params": {"template_id": "", "timeout_sec": 3.0, "optional": True},
-    },
-    {
-        "type": "click_text_button",
-        "title": "Nhấn Nút Theo Chữ",
-        "category": "action",
-        "icon": "🔴",
-        "color": "#dc2626",
-        "desc": "Tìm và nhấn nút chứa chữ (vd: Gửi, CONTINUE, Trang sau).",
-        "default_params": {"text": "Gửi", "red_only": True, "timeout_sec": 2.0, "optional": True},
-    },
-    {
-        "type": "wait_condition",
-        "title": "Chờ Điều Kiện",
-        "category": "control",
-        "icon": "⏳",
-        "color": "#d97706",
-        "desc": "Đợi màn hình báo Đúng, xuất hiện chữ hoặc thấy nút mẫu.",
-        "default_params": {
-            "condition": "feedback_correct",
-            "value": "",
-            "timeout_sec": 5.0,
-            "on_fail": "continue",
-        },
-    },
-    {
-        "type": "scroll",
-        "title": "Cuộn Trang",
-        "category": "action",
-        "icon": "🖱",
-        "color": "#0d9488",
-        "desc": "Cuộn xuống (nấc âm) hoặc lên (nấc dương) sau khi xử lý xong.",
-        "default_params": {"notches": -5, "steps": 6},
-    },
-    {
-        "type": "delay",
-        "title": "Nghỉ (Giây)",
-        "category": "control",
-        "icon": "⏱",
-        "color": "#f59e0b",
-        "desc": "Tạm dừng chính xác theo số giây tùy chỉnh.",
-        "default_params": {"seconds": 1.0},
-    },
-    {
-        "type": "press_key",
-        "title": "Nhấn Phím Tắt",
-        "category": "action",
-        "icon": "⌨",
-        "color": "#4f46e5",
-        "desc": "Gửi phím tắt Windows/Trình duyệt (vd: Enter, PageDown, Ctrl+V).",
-        "default_params": {"keys": "enter"},
-    },
-    {
-        "type": "branch_confidence",
-        "title": "Rẽ Nhánh Tin Cậy",
-        "category": "control",
-        "icon": "🔀",
-        "color": "#9333ea",
-        "desc": "Đạt mức Cao đi cổng Cao ●, chưa đạt rẽ sang cổng Thấp ●.",
-        "default_params": {"min_level": "Cao"},
-    },
-    {
         "type": "paste_answer",
-        "title": "Dán Đáp Án Tự Luận",
-        "category": "action",
+        "title": "Dán Đáp Án (Điền từ / Tự luận)",
+        "category": "ai",
         "icon": "📋",
         "color": "#0ea5e9",
-        "desc": "Copy đáp án, click ô mẫu (nếu chọn) rồi nhấn Ctrl+V để dán.",
+        "desc": "Copy đáp án AI, click ô nhập mẫu (nếu chọn) rồi nhấn Ctrl+V để điền.",
         "default_params": {"template_id": "", "press_enter": False},
-    },
-    {
-        "type": "wait_video_end",
-        "title": "Chờ Video Xong",
-        "category": "control",
-        "icon": "🎬",
-        "color": "#db2777",
-        "desc": "Tự Play video nếu đang dừng và chờ tới khi xong hoặc hiện câu hỏi.",
-        "default_params": {"timeout_sec": 30.0, "auto_play": True},
     },
 ]
 
 
 def _outputs_for_block_type(block_type: str) -> list[str]:
-    if block_type in ("wait_condition", "wait_video_end"):
+    if block_type in ("wait_condition", "wait_video_end", "if_template"):
         return ["true", "false"]
     if block_type == "branch_confidence":
         return ["high", "low"]
@@ -208,7 +268,7 @@ def _auto_wire_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             blk["outputs"] = _outputs_for_block_type(str(blk.get("type") or ""))
         if i + 1 < len(blocks):
             btype = str(blk.get("type") or "")
-            if btype in ("wait_condition", "wait_video_end"):
+            if btype in ("wait_condition", "wait_video_end", "if_template"):
                 out_port = "true"
             elif btype == "branch_confidence":
                 out_port = "high"
@@ -318,7 +378,57 @@ def _build_smart_branch_preset() -> dict[str, Any]:
     }
 
 
+def _build_autoclick_image_preset() -> dict[str, Any]:
+    b_find = _make_block("if_template", x=40, y=130, template_id="", timeout_sec=2.5, auto_click=True, click_type="left")
+    b_wait_hit = _make_block("delay", x=370, y=40, seconds=0.6)
+    b_next = _make_block("click_template", x=690, y=40, template_id="", timeout_sec=3.0, optional=True, click_type="left")
+    b_wait_miss = _make_block("scroll", x=370, y=280, notches=-4, steps=5)
+    b_rest = _make_block("delay", x=690, y=280, seconds=1.0)
+    return {
+        "id": "preset_autoclick_image_flow",
+        "name": "⚡ Auto-Click Theo Ảnh Nút (Tìm -> Click -> Rẽ Nhánh)",
+        "builtin": True,
+        "loop_delay": 0.8,
+        "blocks": [b_find, b_wait_hit, b_next, b_wait_miss, b_rest],
+        "edges": [
+            {"id": "ac_t", "from_node": b_find["id"], "from_port": "true", "to_node": b_wait_hit["id"], "to_port": "in"},
+            {"id": "ac_t2", "from_node": b_wait_hit["id"], "from_port": "out", "to_node": b_next["id"], "to_port": "in"},
+            {"id": "ac_f", "from_node": b_find["id"], "from_port": "false", "to_node": b_wait_miss["id"], "to_port": "in"},
+            {"id": "ac_f2", "from_node": b_wait_miss["id"], "from_port": "out", "to_node": b_rest["id"], "to_port": "in"},
+        ],
+    }
+
+
 DEFAULT_WORKFLOW_PRESETS.append(_build_smart_branch_preset())
+DEFAULT_WORKFLOW_PRESETS.append(_build_autoclick_image_preset())
+DEFAULT_WORKFLOW_PRESETS.append(
+    {
+        "id": "preset_fill_blank_essay",
+        "name": "✍ Điền Chỗ Trống / Tự Luận (AI -> Click Ô -> Dán -> Gửi)",
+        "builtin": True,
+        "loop_delay": 1.2,
+        "blocks": [
+            _make_block("scan", engine="inherit"),
+            _make_block("solve_ai", provider="local_router", tier="auto", use_vision=True),
+            _make_block("paste_answer", template_id="", press_enter=False),
+            _make_block("delay", seconds=0.4),
+            _make_block("click_text_button", text="Gửi", red_only=False, timeout_sec=2.0, optional=True),
+        ],
+    }
+)
+DEFAULT_WORKFLOW_PRESETS.append(
+    {
+        "id": "preset_drag_drop_matching",
+        "name": "🧲 Kéo Thả / Nối Cặp Theo Ảnh Mẫu",
+        "builtin": True,
+        "loop_delay": 1.0,
+        "blocks": [
+            _make_block("drag_template", from_template_id="", to_template_id="", offset_x=0, offset_y=0, duration_sec=0.35),
+            _make_block("delay", seconds=0.5),
+            _make_block("click_template", template_id="", timeout_sec=2.5, optional=True, click_type="left"),
+        ],
+    }
+)
 
 for _preset in DEFAULT_WORKFLOW_PRESETS:
     if "edges" not in _preset:
@@ -342,7 +452,12 @@ class WorkflowStore:
         try:
             raw = json.loads(self.store_path.read_text(encoding="utf-8"))
             if isinstance(raw, list) and raw:
-                self._workflows = [w for w in raw if isinstance(w, dict) and w.get("id")]
+                loaded = [w for w in raw if isinstance(w, dict) and w.get("id")]
+                existing_ids = {str(w.get("id")) for w in loaded}
+                for p in presets:
+                    if str(p.get("id")) not in existing_ids:
+                        loaded.append(p)
+                self._workflows = loaded
             else:
                 self._workflows = presets
         except Exception:
@@ -461,6 +576,7 @@ class WorkflowRunner:
         region: Region = ctx["region"]
         scan_fn: Callable[[Region, str], tuple[Any, list[dict[str, Any]], str, str]] = services["scan_fn"]
         click_fn: Callable[..., tuple[int, int]] = services["click_fn"]
+        drag_fn: Callable[..., Any] | None = services.get("drag_fn")
         ai_solver = services["ai_solver"]
         local_kb = services.get("local_kb")
         mouse_controller = services["mouse_controller"]
@@ -522,6 +638,7 @@ class WorkflowRunner:
                     region=region,
                     scan_fn=scan_fn,
                     click_fn=click_fn,
+                    drag_fn=drag_fn,
                     ai_solver=ai_solver,
                     local_kb=local_kb,
                     mouse_controller=mouse_controller,
@@ -604,6 +721,20 @@ class WorkflowRunner:
 
         return summary
 
+    @staticmethod
+    def _click_with_mode(
+        click_fn: Callable[..., tuple[int, int]],
+        x: int,
+        y: int,
+        bbox: Any = None,
+        click_type: str = "left",
+    ) -> tuple[int, int]:
+        if click_type == "double":
+            return click_fn(int(x), int(y), bbox=bbox, button="left", click_count=2)
+        if click_type == "right":
+            return click_fn(int(x), int(y), bbox=bbox, button="right", click_count=1)
+        return click_fn(int(x), int(y), bbox=bbox)
+
     def _execute_block(
         self,
         *,
@@ -613,6 +744,7 @@ class WorkflowRunner:
         region: Region,
         scan_fn: Callable[[Region, str], tuple[Any, list[dict[str, Any]], str, str]],
         click_fn: Callable[..., tuple[int, int]],
+        drag_fn: Callable[..., Any] | None,
         ai_solver: Any,
         local_kb: Any,
         mouse_controller: Any,
@@ -744,12 +876,48 @@ class WorkflowRunner:
                 ctx["picker_payload"] = payload
                 return f"Đã hiện Bảng chọn ({len(payload.get('choices', []))} đáp án)", False
             if not res or not res.get("is_quiz", True):
-                return "Không có đáp án trắc nghiệm để xử lý", False
-            if mode == "copy_only" or res.get("question_type") == "essay":
+                return "Không có câu hỏi để xử lý", False
+            q_type = str(res.get("question_type") or "single_choice")
+            if q_type == "matching" and res.get("action_pairs") and items:
+                acted_pairs = 0
+                for src_txt, dst_txt in res.get("action_pairs") or []:
+                    src_item = next(
+                        (it for it in items if text_similarity(str(src_txt), str(it.get("text", ""))) >= 0.55),
+                        None,
+                    )
+                    dst_item = next(
+                        (it for it in items if text_similarity(str(dst_txt), str(it.get("text", ""))) >= 0.55),
+                        None,
+                    )
+                    if src_item and dst_item:
+                        sx, sy = int(src_item["center_x"]), int(src_item["center_y"])
+                        ex, ey = int(dst_item["center_x"]), int(dst_item["center_y"])
+                        if drag_fn is not None:
+                            drag_fn(sx, sy, ex, ey, duration=0.35)
+                        else:
+                            mouse_controller.drag_and_drop(sx, sy, ex, ey, duration=0.35)
+                        acted_pairs += 1
+                        self._wait_interruptible(0.18, stop_event)
+                if acted_pairs:
+                    return f"Đã kéo nối {acted_pairs} cặp", False
+            if mode == "copy_only" or q_type == "essay":
                 txt = str(res.get("answer_text") or "")
                 if copy_fn and txt:
                     copy_fn(txt)
                 return "Đã copy đáp án vào Clipboard", False
+            if q_type == "fill_blank":
+                txt = str(res.get("answer_text") or "").strip()
+                if not txt:
+                    return "Chưa có đáp án điền từ", False
+                if copy_fn:
+                    copy_fn(txt)
+                targets = res.get("_target_items") or []
+                if targets:
+                    click_fn(int(targets[0]["center_x"]), int(targets[0]["center_y"]), bbox=targets[0].get("bbox"))
+                    self._wait_interruptible(0.12, stop_event)
+                    pyautogui.hotkey("ctrl", "v", _pause=False)
+                    return f"Đã điền '{txt[:24]}' vào ô", False
+                return f"Đã copy đáp án điền từ '{txt[:24]}'", False
             targets = res.get("_target_items") or []
             if not targets:
                 return "Chưa khớp được dòng OCR để click", False
@@ -761,12 +929,14 @@ class WorkflowRunner:
             ctx["last_click"] = clicked[-1]
             return f"Đã click đáp án tại {', '.join(clicked)}", False
 
-        if btype == "click_template":
+        if btype == "if_template":
             tpl_id = str(params.get("template_id") or "").strip()
-            timeout_sec = float(params.get("timeout_sec", 3.0))
-            optional = bool(params.get("optional", True))
+            timeout_sec = float(params.get("timeout_sec", 2.5))
+            auto_click = bool(params.get("auto_click", True))
+            click_type = str(params.get("click_type") or "left")
             if not tpl_id or template_lib is None:
-                return "Chưa chọn Nút chụp mẫu — bỏ qua", False
+                ctx["_branch"] = "false"
+                return "Chưa chọn ảnh nút mẫu -> nhánh Sai", False
             deadline = time.monotonic() + max(0.2, timeout_sec)
             hit = None
             while time.monotonic() <= deadline:
@@ -777,14 +947,113 @@ class WorkflowRunner:
                 hit = template_lib.match_template(tpl_id, img, region)
                 if hit is not None:
                     break
-                if not self._wait_interruptible(0.35, stop_event):
+                if not self._wait_interruptible(0.30, stop_event):
+                    return "Đã dừng", True
+            if hit is not None:
+                ctx["_branch"] = "true"
+                if auto_click:
+                    kx, ky = self._click_with_mode(click_fn, hit["center_x"], hit["center_y"], bbox=hit["bbox"], click_type=click_type)
+                    return f"Thấy & click '{hit['name']}' ({hit['score']:.0%}) tại ({kx}, {ky})", False
+                return f"Thấy ảnh '{hit['name']}' ({hit['score']:.0%}) -> nhánh Đúng", False
+            ctx["_branch"] = "false"
+            return f"Không thấy mẫu '{tpl_id}' -> nhánh Sai", False
+
+        if btype == "click_template":
+            tpl_id = str(params.get("template_id") or "").strip()
+            timeout_sec = float(params.get("timeout_sec", 3.0))
+            optional = bool(params.get("optional", True))
+            click_type = str(params.get("click_type") or "left")
+            off_x = int(params.get("offset_x", 0) or 0)
+            off_y = int(params.get("offset_y", 0) or 0)
+            if not tpl_id or template_lib is None:
+                return "Chưa chọn Ảnh nút mẫu — bỏ qua", False
+            deadline = time.monotonic() + max(0.2, timeout_sec)
+            hit = None
+            while time.monotonic() <= deadline:
+                if stop_event is not None and stop_event.is_set():
+                    return "Đã dừng", True
+                img, items, txt, _ = scan_fn(region, "visual_ocr")
+                ctx["image"], ctx["ocr_items"], ctx["full_text"] = img, items, txt
+                hit = template_lib.match_template(tpl_id, img, region)
+                if hit is not None:
+                    break
+                if not self._wait_interruptible(0.30, stop_event):
                     return "Đã dừng", True
             if hit is None:
                 if optional:
                     return f"Không thấy mẫu '{tpl_id}' (tùy chọn -> đi tiếp)", False
                 return f"Không tìm thấy mẫu '{tpl_id}'", True
-            kx, ky = click_fn(hit["center_x"], hit["center_y"], bbox=hit["bbox"])
-            return f"Đã nhấn '{hit['name']}' ({hit['score']:.0%}) tại ({kx}, {ky})", False
+            tx = int(hit["center_x"]) + off_x
+            ty = int(hit["center_y"]) + off_y
+            bbox = hit["bbox"] if (off_x == 0 and off_y == 0) else None
+            kx, ky = self._click_with_mode(click_fn, tx, ty, bbox=bbox, click_type=click_type)
+            return f"Đã nhấn ({click_type}) '{hit['name']}' ({hit['score']:.0%}) tại ({kx}, {ky})", False
+
+        if btype == "click_point":
+            x_pct = max(0.0, min(100.0, float(params.get("x_pct", 50))))
+            y_pct = max(0.0, min(100.0, float(params.get("y_pct", 50))))
+            click_type = str(params.get("click_type") or "left")
+            repeat = max(1, min(50, int(params.get("repeat", 1))))
+            interval_sec = max(0.05, float(params.get("interval_sec", 0.2)))
+            tx = int(round(region.left + region.width * (x_pct / 100.0)))
+            ty = int(round(region.top + region.height * (y_pct / 100.0)))
+            kx, ky = tx, ty
+            for i in range(repeat):
+                if stop_event is not None and stop_event.is_set():
+                    return "Đã dừng", True
+                kx, ky = self._click_with_mode(click_fn, tx, ty, bbox=None, click_type=click_type)
+                if i + 1 < repeat and not self._wait_interruptible(interval_sec, stop_event):
+                    return "Đã dừng", True
+            return f"Đã click {repeat}x ({click_type}) tại ({kx}, {ky}) [{x_pct:.0f}%, {y_pct:.0f}%]", False
+
+        if btype == "drag_template":
+            from_id = str(params.get("from_template_id") or "").strip()
+            to_id = str(params.get("to_template_id") or "").strip()
+            off_x = int(params.get("offset_x", 0) or 0)
+            off_y = int(params.get("offset_y", 0) or 0)
+            duration_sec = max(0.15, min(2.0, float(params.get("duration_sec", 0.35))))
+            if not from_id or template_lib is None:
+                return "Chưa chọn ảnh nguồn để kéo thả — bỏ qua", False
+            img, items, txt, _ = scan_fn(region, "visual_ocr")
+            ctx["image"], ctx["ocr_items"], ctx["full_text"] = img, items, txt
+            hit_from = template_lib.match_template(from_id, img, region)
+            if hit_from is None:
+                return f"Không thấy ảnh nguồn '{from_id}'", False
+            sx, sy = int(hit_from["center_x"]), int(hit_from["center_y"])
+            if to_id:
+                hit_to = template_lib.match_template(to_id, img, region)
+                if hit_to is None:
+                    return f"Không thấy ảnh đích '{to_id}'", False
+                ex, ey = int(hit_to["center_x"]) + off_x, int(hit_to["center_y"]) + off_y
+            else:
+                if off_x == 0 and off_y == 0:
+                    return "Chưa chọn ảnh đích hoặc offset_x/offset_y", False
+                ex, ey = sx + off_x, sy + off_y
+            if drag_fn is not None:
+                drag_fn(sx, sy, ex, ey, duration=duration_sec)
+            else:
+                mouse_controller.drag_and_drop(sx, sy, ex, ey, duration=duration_sec)
+            return f"Đã kéo thả ({sx},{sy}) → ({ex},{ey})", False
+
+        if btype == "type_text":
+            tpl_id = str(params.get("template_id") or "").strip()
+            txt = str(params.get("text") or "")
+            if not txt:
+                return "Chưa nhập nội dung chữ — bỏ qua", False
+            if tpl_id and template_lib is not None:
+                img, items, full_t, _ = scan_fn(region, "visual_ocr")
+                ctx["image"], ctx["ocr_items"], ctx["full_text"] = img, items, full_t
+                hit = template_lib.match_template(tpl_id, img, region)
+                if hit is not None:
+                    click_fn(hit["center_x"], hit["center_y"], bbox=hit["bbox"])
+                    self._wait_interruptible(0.15, stop_event)
+            if copy_fn:
+                copy_fn(txt)
+            pyautogui.hotkey("ctrl", "v", _pause=False)
+            if bool(params.get("press_enter", False)):
+                self._wait_interruptible(0.1, stop_event)
+                pyautogui.press("enter", _pause=False)
+            return f"Đã nhập/dán '{txt[:28]}'", False
 
         if btype == "click_text_button":
             btn_text = normalize_whitespace(str(params.get("text") or "Gửi"))
@@ -850,6 +1119,10 @@ class WorkflowRunner:
                         break
                 elif cond == "template_visible" and template_lib is not None and val:
                     if template_lib.match_template(val, img, region) is not None:
+                        matched = True
+                        break
+                elif cond == "template_gone" and template_lib is not None and val:
+                    if template_lib.match_template(val, img, region) is None:
                         matched = True
                         break
                 if not self._wait_interruptible(0.45, stop_event):

@@ -12,11 +12,12 @@
     undoStack: [],
     redoStack: [],
     viewMode: "graph", // "graph" (nối dây 2D) | "list" (xếp dọc không đè chữ)
+    paletteCategory: "all",
     dragSrcIndex: null,
     _wiring: null,
 
     _outputsForType(btype) {
-      if (btype === "wait_condition" || btype === "wait_video_end") return ["true", "false"];
+      if (btype === "wait_condition" || btype === "wait_video_end" || btype === "if_template") return ["true", "false"];
       if (btype === "branch_confidence") return ["high", "low"];
       return ["out"];
     },
@@ -136,15 +137,18 @@
     },
 
     renderWorkflowSelect() {
-      const sel = document.getElementById("sel-workflow");
-      if (!sel) return;
-      sel.innerHTML = "";
-      this.workflows.forEach((wf) => {
-        const opt = document.createElement("option");
-        opt.value = wf.id;
-        opt.textContent = wf.name;
-        if (this.currentWf && wf.id === this.currentWf.id) opt.selected = true;
-        sel.appendChild(opt);
+      const ids = ["sel-workflow", "sel-home-workflow"];
+      ids.forEach((elId) => {
+        const sel = document.getElementById(elId);
+        if (!sel) return;
+        sel.innerHTML = "";
+        this.workflows.forEach((wf) => {
+          const opt = document.createElement("option");
+          opt.value = wf.id;
+          opt.textContent = wf.name;
+          if (this.currentWf && wf.id === this.currentWf.id) opt.selected = true;
+          sel.appendChild(opt);
+        });
       });
     },
 
@@ -152,7 +156,9 @@
       const box = document.getElementById("lego-palette");
       if (!box) return;
       box.innerHTML = "";
-      this.catalog.forEach((rawMeta) => {
+      const cat = this.paletteCategory || "all";
+      const filtered = this.catalog.filter((m) => cat === "all" || m.category === cat);
+      filtered.forEach((rawMeta) => {
         const meta = window.SakugaI18n ? window.SakugaI18n.blockMeta(rawMeta) : rawMeta;
         const div = document.createElement("div");
         div.className = "lego-palette-item";
@@ -372,29 +378,118 @@
             ],
           });
           break;
-        case "click_template":
-          addInput("template_id", "Mẫu nút", "Template", "select", {
-            options: [["", en ? "-- Select --" : "-- Chọn mẫu --"]].concat(
+        case "click_template": {
+          addInput("template_id", "Ảnh nút", "Image", "select", {
+            options: [["", en ? "-- Select image --" : "-- Chọn ảnh nút --"]].concat(
               this.templates.map((t) => [t.id, t.name])
             ),
           });
+          addInput("click_type", "Kiểu bấm", "Click", "select", {
+            options: [
+              ["left", en ? "Left click" : "Chuột trái"],
+              ["double", en ? "Double click" : "Nháy đúp"],
+              ["right", en ? "Right click" : "Chuột phải"],
+            ],
+          });
+          addInput("offset_x", "Lệch X", "Off X", "number", { step: 5 });
+          addInput("offset_y", "Lệch Y", "Off Y", "number", { step: 5 });
           addInput("timeout_sec", "Chờ (s)", "Wait (s)", "number", { min: 0.5, step: 0.5 });
           addInput("optional", "Tùy chọn", "Optional", "checkbox");
+          const tplObj = this.templates.find((t) => t.id === p.template_id);
+          if (tplObj && tplObj.preview_b64 && String(tplObj.preview_b64).startsWith("data:image/")) {
+            const thumb = document.createElement("img");
+            thumb.className = "flow-tpl-thumb";
+            thumb.src = tplObj.preview_b64;
+            thumb.alt = tplObj.name || "";
+            wrap.appendChild(thumb);
+          }
+          break;
+        }
+        case "if_template": {
+          addInput("template_id", "Ảnh nút", "Image", "select", {
+            options: [["", en ? "-- Select image --" : "-- Chọn ảnh nút --"]].concat(
+              this.templates.map((t) => [t.id, t.name])
+            ),
+          });
+          addInput("auto_click", "Thấy thì click", "Click if found", "checkbox");
+          addInput("click_type", "Kiểu bấm", "Click", "select", {
+            options: [
+              ["left", en ? "Left click" : "Chuột trái"],
+              ["double", en ? "Double click" : "Nháy đúp"],
+              ["right", en ? "Right click" : "Chuột phải"],
+            ],
+          });
+          addInput("timeout_sec", "Chờ (s)", "Wait (s)", "number", { min: 0.5, step: 0.5 });
+          const tplObj = this.templates.find((t) => t.id === p.template_id);
+          if (tplObj && tplObj.preview_b64 && String(tplObj.preview_b64).startsWith("data:image/")) {
+            const thumb = document.createElement("img");
+            thumb.className = "flow-tpl-thumb";
+            thumb.src = tplObj.preview_b64;
+            thumb.alt = tplObj.name || "";
+            wrap.appendChild(thumb);
+          }
+          break;
+        }
+        case "click_point":
+          addInput("x_pct", "X (%)", "X (%)", "number", { min: 0, step: 5 });
+          addInput("y_pct", "Y (%)", "Y (%)", "number", { min: 0, step: 5 });
+          addInput("click_type", "Kiểu", "Click", "select", {
+            options: [
+              ["left", en ? "Left" : "Trái"],
+              ["double", en ? "Double" : "Đúp"],
+              ["right", en ? "Right" : "Phải"],
+            ],
+          });
+          addInput("repeat", "Lặp", "Repeat", "number", { min: 1, step: 1 });
+          addInput("interval_sec", "Cách (s)", "Gap (s)", "number", { min: 0.05, step: 0.1 });
+          break;
+        case "drag_template":
+          addInput("from_template_id", "Từ ảnh", "From", "select", {
+            options: [["", en ? "-- Source --" : "-- Ảnh nguồn --"]].concat(
+              this.templates.map((t) => [t.id, t.name])
+            ),
+          });
+          addInput("to_template_id", "Tới ảnh", "To", "select", {
+            options: [["", en ? "-- Offset only --" : "-- Kéo theo Offset --"]].concat(
+              this.templates.map((t) => [t.id, t.name])
+            ),
+          });
+          addInput("offset_x", "Lệch X", "Off X", "number", { step: 10 });
+          addInput("offset_y", "Lệch Y", "Off Y", "number", { step: 10 });
+          addInput("duration_sec", "Tốc độ (s)", "Dur (s)", "number", { min: 0.15, step: 0.1 });
+          break;
+        case "type_text":
+          addInput("template_id", "Ô nhập", "Target", "select", {
+            options: [["", en ? "-- Focused field --" : "-- Ô đang trỏ --"]].concat(
+              this.templates.map((t) => [t.id, t.name])
+            ),
+          });
+          addInput("text", "Nội dung", "Text", "text", { placeholder: "Chữ muốn gõ/dán..." });
+          addInput("press_enter", "Nhấn Enter", "Enter", "checkbox");
           break;
         case "click_text_button":
-          addInput("text", "Chữ nút", "Text", "text", { placeholder: "Gửi / CONTINUE" });
-          addInput("red_only", "Nút đỏ", "Red only", "checkbox");
+          addInput("text", "Chữ nút", "Text", "text", { placeholder: "Tiếp tục / Xác nhận" });
+          addInput("red_only", "Chỉ nút đỏ", "Red only", "checkbox");
           addInput("timeout_sec", "Chờ (s)", "Wait (s)", "number", { min: 0.5, step: 0.5 });
           break;
         case "wait_condition":
           addInput("condition", "ĐK", "Cond", "select", {
             options: [
-              ["feedback_correct", en ? "Correct feedback" : "Báo Trả lời đúng"],
+              ["template_visible", en ? "Template visible" : "Thấy ảnh nút"],
+              ["template_gone", en ? "Template gone" : "Mất ảnh nút"],
               ["text_contains", en ? "Text contains" : "Chứa từ khóa"],
-              ["template_visible", en ? "Template visible" : "Thấy ảnh mẫu"],
+              ["feedback_correct", en ? "Correct feedback" : "Báo Trả lời đúng"],
             ],
           });
-          addInput("value", "Giá trị", "Value", "text", { placeholder: "keyword / tpl_..." });
+          if (p.condition === "template_visible" || p.condition === "template_gone") {
+            addInput("value", "Ảnh nút", "Image", "select", {
+              options: [["", en ? "-- Select image --" : "-- Chọn ảnh --"]].concat(
+                this.templates.map((t) => [t.id, t.name])
+              ),
+            });
+          } else {
+            addInput("value", "Giá trị", "Value", "text", { placeholder: "keyword..." });
+          }
           addInput("timeout_sec", "Đợi (s)", "Wait (s)", "number", { min: 0.5, step: 0.5 });
           break;
         case "scroll":
@@ -1004,6 +1099,14 @@
     },
 
     bindToolbar() {
+      document.querySelectorAll("#palette-cats .cat-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          document.querySelectorAll("#palette-cats .cat-pill").forEach((p) => p.classList.remove("active"));
+          pill.classList.add("active");
+          this.paletteCategory = pill.dataset.cat || "all";
+          this.renderPalette();
+        });
+      });
       document.getElementById("sel-workflow")?.addEventListener("change", (ev) => {
         this.selectWorkflow(ev.target.value);
         this.api("POST", "/api/settings", { active_workflow_id: ev.target.value });

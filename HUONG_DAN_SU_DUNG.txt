@@ -15,10 +15,12 @@
    - F10 : Dừng khẩn cấp mọi tác vụ (hoặc rê chuột sát góc màn hình để kích hoạt FAILSAFE)
 
 3. 4 CHẾ ĐỘ SỬ DỤNG CHÍNH Ở TRANG CHỦ
-   - Tự giải & Click : Đọc câu hỏi + tự bấm đáp án & Gửi / Continue
-   - Hiện bảng chọn  : Gợi ý đáp án A/B/C/D để bạn tự bấm phím 1-4
-   - Tra Tài liệu    : Tìm trích dẫn siêu tốc (~5ms) trong file PDF/DOCX/TXT đã nạp ở tab Tài liệu & AI
-   - Dùng DeepSeek   : Lọc sạch câu hỏi + đáp án rồi gửi lên DeepSeek Web/API
+   - Auto-Click Ảnh & Quy trình : Tự nhận diện ảnh nút bạn gửi/chụp và chạy chuỗi bước tùy biến (hợp mọi game/web/app)
+   - AI Tự giải (Đa dạng)       : Đọc & giải Trắc nghiệm, Điền chỗ trống, Kéo nối cặp, Tự luận
+   - Hiện bảng chọn             : Gợi ý đáp án để bạn tự bấm phím 1-4
+   - Dùng DeepSeek              : Lọc sạch câu hỏi + đáp án rồi gửi lên DeepSeek Web/API
+
+   * Mẹo tải ảnh nút để Auto-Click: Vào Quy trình -> Kho Nút chụp mẫu -> bấm "Tải ảnh từ máy" hoặc chụp Win+Shift+S rồi bấm Ctrl+V dán thẳng vào app!
 
 4. HIỆU ỨNG VIỀN SÁNG MÀN HÌNH (BLUR GLOW)
    - Công tắc "🌈 Viền sáng" nằm ngay trên thanh trên cùng (hoặc nút 🌈 trên Mini HUD).

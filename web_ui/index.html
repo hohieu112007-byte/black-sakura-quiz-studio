@@ -79,22 +79,28 @@
                   <span class="muted-txt" data-i18n="sec_modes_hint">Chọn 1 kiểu phù hợp nhu cầu</span>
                 </div>
                 <div class="mode-presets">
-                  <button type="button" class="mode-preset" data-provider="local_router" data-action="auto_click">
-                    <div class="preset-title" data-i18n="preset_auto_t">🤖 Tự giải & Click</div>
-                    <div class="preset-desc" data-i18n="preset_auto_d">AI đọc câu hỏi và tự chọn đáp án trên màn hình</div>
+                  <button type="button" class="mode-preset" data-mode="workflow">
+                    <div class="preset-title" data-i18n="preset_wf_t">🎯 Auto-Click Ảnh & Quy trình</div>
+                    <div class="preset-desc" data-i18n="preset_wf_d">Nhận diện nút trên ảnh bạn gửi rồi làm theo chuỗi bước</div>
                   </button>
-                  <button type="button" class="mode-preset" data-provider="local_router" data-action="show_picker">
+                  <button type="button" class="mode-preset" data-mode="ai" data-provider="local_router" data-action="auto_click">
+                    <div class="preset-title" data-i18n="preset_auto_t">🤖 AI Tự giải (Đa dạng)</div>
+                    <div class="preset-desc" data-i18n="preset_auto_d">Trắc nghiệm, điền chỗ trống, nối cặp, tự luận</div>
+                  </button>
+                  <button type="button" class="mode-preset" data-mode="ai" data-provider="local_router" data-action="show_picker">
                     <div class="preset-title" data-i18n="preset_pick_t">🃏 Hiện bảng chọn</div>
-                    <div class="preset-desc" data-i18n="preset_pick_d">Gợi ý đáp án A/B/C/D để bạn tự bấm phím 1–4</div>
+                    <div class="preset-desc" data-i18n="preset_pick_d">Gợi ý đáp án để bạn bấm phím 1–4 hoặc click</div>
                   </button>
-                  <button type="button" class="mode-preset" data-provider="quick_docs" data-action="show_picker">
-                    <div class="preset-title" data-i18n="preset_docs_t">📚 Tra Tài liệu</div>
-                    <div class="preset-desc" data-i18n="preset_docs_d">Tìm nhanh trong file PDF/DOCX bạn đã nạp</div>
-                  </button>
-                  <button type="button" class="mode-preset" data-provider="deepseek_web" data-action="auto_click">
+                  <button type="button" class="mode-preset" data-mode="ai" data-provider="deepseek_web" data-action="auto_click">
                     <div class="preset-title" data-i18n="preset_ds_t">💎 Dùng DeepSeek</div>
-                    <div class="preset-desc" data-i18n="preset_ds_d">Gửi câu hỏi sạch lên Web DeepSeek lấy đáp án</div>
+                    <div class="preset-desc" data-i18n="preset_ds_d">Gửi câu hỏi sạch lên DeepSeek lấy đáp án</div>
                   </button>
+                </div>
+
+                <div id="home-workflow-bar" class="home-wf-bar hidden">
+                  <select id="sel-home-workflow" class="sk-select"></select>
+                  <button id="btn-home-open-wf" type="button" class="sk-btn sk-btn-sm sk-btn-acc" data-i18n="btn_home_open_wf">🧱 Sửa quy trình</button>
+                  <button id="btn-home-open-tpl" type="button" class="sk-btn sk-btn-sm sk-btn-pri" data-i18n="btn_home_open_tpl">🖼 Nút ảnh</button>
                 </div>
 
                 <div class="divider"></div>
@@ -388,6 +394,12 @@
             <div class="lego-workspace">
               <div class="sk-card lego-palette-col">
                 <h3 data-i18n="wf_palette_title">🧩 Kho Thẻ</h3>
+                <div class="palette-cats" id="palette-cats">
+                  <button type="button" class="cat-pill active" data-cat="all" data-i18n="cat_all">Tất cả</button>
+                  <button type="button" class="cat-pill" data-cat="auto" data-i18n="cat_auto">🎯 Auto-Click</button>
+                  <button type="button" class="cat-pill" data-cat="control" data-i18n="cat_ctrl">⏳ Điều khiển</button>
+                  <button type="button" class="cat-pill" data-cat="ai" data-i18n="cat_ai">🧠 AI & Học</button>
+                </div>
                 <p class="muted-txt" data-i18n="wf_palette_hint">Bấm hoặc kéo thẻ sang sơ đồ để ghép:</p>
                 <div id="lego-palette" class="lego-palette"></div>
               </div>
@@ -413,16 +425,19 @@
           <div id="sub-lego-templates" class="sub-panel">
             <div class="sk-card">
               <div class="card-head wrap">
-                <h2 data-i18n="tpl_title">🎯 Kho Ảnh Nút Bấm Tùy Biến</h2>
+                <h2 data-i18n="tpl_title">🎯 Kho Ảnh Nút Bấm (Gửi ảnh hoặc Chụp từ màn hình)</h2>
                 <div class="row-gap wrap">
-                  <input type="text" id="inp-tpl-name" class="sk-input" style="max-width:210px" placeholder="Tên nút (vd: Nộp bài)" />
+                  <input type="text" id="inp-tpl-name" class="sk-input" style="max-width:190px" placeholder="Tên nút (vd: Nút Nhận)" />
                   <label class="field-inline" data-i18n="tpl_thresh">Ngưỡng khớp:
                     <input type="number" id="inp-tpl-thresh" class="sk-input sk-input-num" step="0.02" min="0.50" max="0.96" value="0.78" />
                   </label>
-                  <button id="btn-capture-tpl" class="sk-btn sk-btn-pri" data-i18n="tpl_capture">✂ Chụp nút trên màn hình</button>
+                  <input type="file" id="inp-tpl-file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple hidden />
+                  <button id="btn-upload-tpl" type="button" class="sk-btn sk-btn-lime" data-i18n="tpl_upload">📤 Tải ảnh từ máy</button>
+                  <button id="btn-capture-tpl" type="button" class="sk-btn sk-btn-pri" data-i18n="tpl_capture">✂ Chụp trên màn hình</button>
                 </div>
               </div>
-              <p class="muted-txt" data-i18n="tpl_desc">Chụp hình ảnh nút bấm bất kỳ trên web/phần mềm khác nhau, rồi chọn nút đó trong thẻ "Nhấn Nút Chụp Mẫu" để AI nhấn chính xác.</p>
+              <p class="muted-txt" data-i18n="tpl_desc">Tải lên hoặc dán ảnh bất kỳ nút/biểu tượng nào, rồi dùng trong thẻ "Nếu Thấy Ảnh Nút" / "Nhấn Nút Theo Ảnh" / "Kéo Thả" để Auto-Click đúng 100%.</p>
+              <div class="tpl-paste-hint mt-sm" data-i18n="tpl_paste_hint">📋 Mẹo nhanh: Chụp ảnh bằng Snipping Tool (Win+Shift+S) rồi bấm Ctrl+V ngay tại trang này để thêm nút!</div>
               <div id="templates-grid" class="templates-grid mt-md"></div>
             </div>
           </div>

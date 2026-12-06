@@ -248,8 +248,10 @@ class MouseController:
         center_y: int,
         bbox: Sequence[Sequence[float]] | None = None,
         dry_run: bool = False,
+        button: str = "left",
+        click_count: int = 1,
     ) -> tuple[int, int]:
-        """Move along a Bezier trajectory, verify physical cursor coords, and left-click."""
+        """Move along a Bezier trajectory, verify physical cursor coords, and click."""
         target_x, target_y = pick_target_point(center_x, center_y, bbox=bbox)
         if dry_run or self.dry_run:
             return target_x, target_y
@@ -274,9 +276,52 @@ class MouseController:
             time.sleep(0.01)
 
         time.sleep(random.uniform(0.025, 0.055))
-        # Click at the verified current OS cursor position without re-mapping via primary metrics.
-        pyautogui.click(button="left")
+        btn = button if button in ("left", "right", "middle") else "left"
+        clicks = max(1, min(3, int(click_count)))
+        if clicks == 1:
+            pyautogui.click(button=btn)
+        else:
+            pyautogui.click(button=btn, clicks=clicks, interval=0.06)
         return target_x, target_y
+
+    def drag_and_drop(
+        self,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration: float = 0.35,
+        dry_run: bool = False,
+    ) -> tuple[tuple[int, int], tuple[int, int]]:
+        """Move smoothly to start point, press left button, drag along Bezier path, and release."""
+        sx, sy = int(start_x), int(start_y)
+        ex, ey = int(end_x), int(end_y)
+        if dry_run or self.dry_run:
+            return (sx, sy), (ex, ey)
+
+        cur_x, cur_y = get_cursor_pos_physical()
+        approach = generate_bezier_path((cur_x, cur_y), (sx, sy))
+        app_delay = 0.16 / max(1, len(approach))
+        for px, py in approach:
+            pyautogui.moveTo(px, py, _pause=False)
+            time.sleep(app_delay)
+        set_cursor_pos_physical(sx, sy)
+        pyautogui.failSafeCheck()
+        time.sleep(0.03)
+
+        pyautogui.mouseDown(button="left", _pause=False)
+        try:
+            drag_path = generate_bezier_path((sx, sy), (ex, ey))
+            drag_delay = max(0.18, min(1.5, float(duration))) / max(1, len(drag_path))
+            for px, py in drag_path:
+                pyautogui.failSafeCheck()
+                pyautogui.moveTo(px, py, _pause=False)
+                time.sleep(drag_delay)
+            set_cursor_pos_physical(ex, ey)
+            time.sleep(0.03)
+        finally:
+            pyautogui.mouseUp(button="left", _pause=False)
+        return (sx, sy), (ex, ey)
 
     def scroll_down_at(self, x: int, y: int, amount: int = -520, steps: int = 4) -> None:
         """Move smoothly to (x, y) inside the quiz pane and scroll down naturally."""

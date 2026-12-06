@@ -638,6 +638,24 @@ class AppController:
         self.ws_hub.broadcast("state_patch", {"templates": self.template_lib.list_templates()})
         return tpl
 
+    def upload_template_base64(
+        self,
+        filename: str,
+        content_b64: str,
+        name: str = "",
+        threshold: float = 0.78,
+    ) -> dict[str, Any]:
+        """Decode an uploaded/pasted button image and save it to TemplateLibrary."""
+        if "," in content_b64:
+            content_b64 = content_b64.split(",", 1)[1]
+        raw = base64.b64decode(content_b64)
+        validate_upload_size(raw, max_bytes=10 * 1024 * 1024)
+        clean_name = normalize_whitespace(name) or Path(filename or "button.png").stem
+        tpl = self.template_lib.save_template_from_bytes(name=clean_name, raw_bytes=raw, threshold=threshold)
+        self.log(f"Đã tải ảnh nút '{tpl['name']}' ({tpl['width']}×{tpl['height']}px).", "success")
+        self.ws_hub.broadcast("state_patch", {"templates": self.template_lib.list_templates()})
+        return tpl
+
     def test_template_on_screen(self, template_id: str) -> dict[str, Any]:
         reg = self._ensure_region()
         img = capture_region(reg)
@@ -650,6 +668,25 @@ class AppController:
             "success",
         )
         return {"found": True, **hit}
+
+    def click_template_on_screen(self, template_id: str, click_type: str = "left") -> dict[str, Any]:
+        """Find an uploaded/captured button image on screen and click it immediately."""
+        reg = self._ensure_region()
+        self._sync_screen_glow("thinking")
+        try:
+            img = capture_region(reg)
+            hit = self.template_lib.match_template(template_id, img, reg)
+            if hit is None:
+                self.log(f"Tìm & Click '{template_id}': Không thấy nút trên màn hình.", "warn")
+                return {"found": False, "clicked": False}
+            btn = "right" if click_type == "right" else "left"
+            cnt = 2 if click_type == "double" else 1
+            kx, ky = self.click_target(int(hit["center_x"]), int(hit["center_y"]), bbox=hit.get("bbox"), button=btn, click_count=cnt)
+            self._sync_screen_glow("clicked", flash_seconds=1.1)
+            self.log(f"Đã nhấn '{hit['name']}' ({hit['score']:.0%}) tại ({kx}, {ky}).", "success")
+            return {"found": True, "clicked": True, "x": kx, "y": ky, **hit}
+        finally:
+            self._sync_screen_glow()
 
     def _ensure_region(self) -> Region:
         if self.region is None:
@@ -684,14 +721,45 @@ class AppController:
         )
         return image, ocr_items, ocr_txt, "Option 2: Ảnh OCR"
 
-    def click_target(self, center_x: int, center_y: int, bbox: Any = None) -> tuple[int, int]:
+    def click_target(
+        self,
+        center_x: int,
+        center_y: int,
+        bbox: Any = None,
+        button: str = "left",
+        click_count: int = 1,
+    ) -> tuple[int, int]:
         is_direct = str(self.settings.get("scan_engine") or "visual_ocr") == "direct_uia"
-        return fast_click_point(
-            center_x=int(center_x),
-            center_y=int(center_y),
-            mouse_controller=self.mouse_controller,
+        if button == "left" and int(click_count) == 1:
+            return fast_click_point(
+                center_x=int(center_x),
+                center_y=int(center_y),
+                mouse_controller=self.mouse_controller,
+                bbox=bbox,
+                instant=is_direct,
+            )
+        return self.mouse_controller.move_and_click(
+            int(center_x),
+            int(center_y),
             bbox=bbox,
-            instant=is_direct,
+            button=button,
+            click_count=int(click_count),
+        )
+
+    def drag_target(
+        self,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration: float = 0.35,
+    ) -> tuple[tuple[int, int], tuple[int, int]]:
+        return self.mouse_controller.drag_and_drop(
+            int(start_x),
+            int(start_y),
+            int(end_x),
+            int(end_y),
+            duration=duration,
         )
 
     # --- Choice Picker ("Có option hiện ra rồi chọn") ---
@@ -1188,10 +1256,45 @@ class AppController:
         q_type = result.get("question_type") or "single_choice"
         conf = result.get("confidence") or "Thấp"
 
+        if q_type == "matching" and result.get("action_pairs") and action_mode == "auto_click":
+            pool = ocr_items or []
+            if not pool:
+                _, pool, _, _ = self.scan_screen(region)
+            acted_pairs = 0
+            for src_txt, dst_txt in result.get("action_pairs") or []:
+                src_it = next((it for it in pool if text_similarity(str(src_txt), str(it.get("text", ""))) >= 0.55), None)
+                dst_it = next((it for it in pool if text_similarity(str(dst_txt), str(it.get("text", ""))) >= 0.55), None)
+                if src_it and dst_it:
+                    self.drag_target(int(src_it["center_x"]), int(src_it["center_y"]), int(dst_it["center_x"]), int(dst_it["center_y"]))
+                    acted_pairs += 1
+                    self._wait_step(0.18, one_shot=one_shot)
+            if acted_pairs:
+                self._sync_screen_glow("clicked", flash_seconds=1.1)
+                self.log(f"{label_prefix}Đã kéo nối {acted_pairs} cặp.", "success")
+                if allow_submit_continue and bool(self.settings.get("auto_submit_continue", True)):
+                    self._handle_red_submit_and_continue(region, one_shot=one_shot, label_prefix=label_prefix)
+                return True
+
         if q_type == "essay" or action_mode == "copy_only":
             txt = str(result.get("answer_text") or "")
             _copy_text_clipboard(txt)
             self.log(f"{label_prefix}Đã copy đáp án vào Clipboard ({conf}).", "success")
+            return True
+
+        if q_type == "fill_blank":
+            txt = str(result.get("answer_text") or "").strip()
+            _copy_text_clipboard(txt)
+            target_items = result.get("_target_items") or []
+            if target_items and region.contains_point(int(target_items[0]["center_x"]), int(target_items[0]["center_y"])):
+                kx, ky = self.click_target(int(target_items[0]["center_x"]), int(target_items[0]["center_y"]), bbox=target_items[0].get("bbox"))
+                self._wait_step(0.12, one_shot=one_shot)
+                pyautogui.hotkey("ctrl", "v", _pause=False)
+                self._sync_screen_glow("clicked", flash_seconds=1.1)
+                self.log(f"{label_prefix}Đã điền '{txt[:28]}' tại ({kx}, {ky}).", "success")
+                if allow_submit_continue and bool(self.settings.get("auto_submit_continue", True)):
+                    self._handle_red_submit_and_continue(region, one_shot=one_shot, label_prefix=label_prefix)
+                return True
+            self.log(f"{label_prefix}Đã copy từ điền '{txt[:28]}' vào Clipboard.", "success")
             return True
 
         if action_mode == "show_picker":
@@ -1369,6 +1472,7 @@ class AppController:
         return {
             "scan_fn": self.scan_screen,
             "click_fn": self.click_target,
+            "drag_fn": self.drag_target,
             "ai_solver": self.ai_solver,
             "local_kb": self.local_kb,
             "mouse_controller": self.mouse_controller,
@@ -1924,9 +2028,32 @@ def create_api_app(controller: AppController) -> FastAPI:
         tpl = await asyncio.to_thread(controller.capture_custom_template_interactive, name, thresh)
         return JSONResponse({"template": tpl, "templates": controller.template_lib.list_templates()})
 
+    @app.post("/api/templates/upload_base64")
+    async def _upload_template_b64(payload: dict[str, Any] = Body(...)) -> JSONResponse:
+        try:
+            tpl = await asyncio.to_thread(
+                controller.upload_template_base64,
+                str(payload.get("filename") or "button.png"),
+                str(payload.get("content_b64") or ""),
+                str(payload.get("name") or ""),
+                float(payload.get("threshold", 0.78)),
+            )
+            return JSONResponse({"ok": True, "template": tpl, "templates": controller.template_lib.list_templates()})
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/templates/{template_id}/test")
     async def _test_template(template_id: str) -> JSONResponse:
         res = await asyncio.to_thread(controller.test_template_on_screen, template_id)
+        return JSONResponse(res)
+
+    @app.post("/api/templates/{template_id}/click")
+    async def _click_template(template_id: str, payload: dict[str, Any] = Body(default={})) -> JSONResponse:
+        res = await asyncio.to_thread(
+            controller.click_template_on_screen,
+            template_id,
+            str(payload.get("click_type") or "left"),
+        )
         return JSONResponse(res)
 
     @app.patch("/api/templates/{template_id}")

@@ -141,6 +141,23 @@ class TemplateLibrary:
         res["preview_b64"] = b64
         return res
 
+    def save_template_from_bytes(
+        self,
+        name: str,
+        raw_bytes: bytes,
+        threshold: float = 0.78,
+    ) -> dict[str, Any]:
+        """Decode an uploaded image file (PNG/JPG/WEBP/BMP) and store it as a template."""
+        if not raw_bytes:
+            raise ValueError("Dữ liệu ảnh trống.")
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            if im.width < 6 or im.height < 6:
+                raise ValueError(f"Ảnh nút quá nhỏ ({im.width}×{im.height}px, tối thiểu 6×6px).")
+            if im.width > 4096 or im.height > 4096:
+                raise ValueError(f"Ảnh nút quá lớn ({im.width}×{im.height}px, tối đa 4096×4096px).")
+            rgb_im = im.convert("RGB")
+        return self.save_template(name=name, image=rgb_im, threshold=threshold)
+
     def capture_from_region(
         self,
         name: str,
@@ -193,7 +210,7 @@ class TemplateLibrary:
         screen_image: Image.Image,
         region: Region,
         threshold: float | None = None,
-        scales: tuple[float, ...] = (0.90, 1.0, 1.10),
+        scales: tuple[float, ...] = (0.80, 0.90, 1.0, 1.10, 1.22),
     ) -> dict[str, Any] | None:
         """Match a saved template against screen_image using joint BGR color + structure score."""
         if screen_image is None or not template_id_or_name:

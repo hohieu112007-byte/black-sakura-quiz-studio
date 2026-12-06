@@ -22,9 +22,14 @@
 ## Tính năng nổi bật
 
 - **Giao diện sạch, phân tầng trực quan (Topbar + Sidebar + Sub-tabs + Mini HUD):**
-  - 4 thẻ chọn chế độ tức thì cho người dùng phổ thông: **Tự giải & Click**, **Hiện bảng chọn (phím 1–4)**, **Tra Tài liệu**, **Dùng DeepSeek**.
-  - Các thiết lập chuyên sâu (kiểu quét UIA/OCR, 3 tầng AI, Profile, bảo mật) được gom vào mục mở rộng gọn gàng và **Mini HUD nổi trên cùng** (`🪟 HUD`) để điều khiển nhanh khi đang làm bài.
+  - 4 thẻ chọn chế độ tức thì cho mọi nhu cầu: **Auto-Click Ảnh & Quy trình**, **AI Tự giải (Đa dạng)**, **Hiện bảng chọn (phím 1–4)**, **Dùng DeepSeek**.
+  - Các thiết lập chuyên sâu được gom vào mục mở rộng gọn gàng và **Mini HUD nổi trên cùng** (`🪟 HUD`).
   - Hỗ trợ song ngữ **Tiếng Việt / Tiếng Anh (`VI / EN`)** và giao diện **Sáng / Tối**.
+- **Auto-Click Theo Ảnh Nút Gửi Lên & Bộ Quy Trình Đa Năng (`template_matcher.py`, `workflow_engine.py`):**
+  - **Tải ảnh nút từ máy**, **dán trực tiếp `Ctrl+V` từ Clipboard**, hoặc **cắt chụp từ màn hình**, hỗ trợ đa tỷ lệ DPI (`0.80x`–`1.22x`) và thử `🔍 Tìm thử` / `🎯 Tìm & Click` tức thì.
+  - **18 thẻ ghép nối dây 2D** chia 3 nhóm (`Auto-Click`, `Điều khiển`, `AI & Học`), gồm các thẻ mới: **Nếu Thấy Ảnh Nút** (rẽ nhánh Đúng/Sai), **Nhấn Nút Theo Ảnh** (Trái/Đúp/Phải + lệch tọa độ), **Click Tọa Độ / Lặp**, **Kéo Thả (Ảnh / Offset)**, **Nhập / Dán Chữ**, **Chờ Điều Kiện** (thấy ảnh / mất ảnh / chứa chữ).
+- **AI Giải Đa Định Dạng (OS-level):**
+  - Hỗ trợ **Trắc nghiệm chọn 1 (`single_choice`)**, **Checkbox chọn nhiều (`multi_choice`)**, **Đúng/Sai (`true_false`)**, **Điền chỗ trống / Điền số (`fill_blank`)**, **Nối cặp / Kéo thả (`matching`)** và **Tự luận (`essay`)**.
 - **2 Tùy chọn đọc màn hình (OS-level) & Hỗ trợ đa màn hình DPI:**
   - **Option 1 — Direct PC / UIA:** Đọc cây phần tử Windows Accessibility (`uia_scanner.py`) siêu nhanh + click trực tiếp, tự fallback sang OCR nếu trang web chặn UIA.
   - **Option 2 — Visual OCR + Mouse:** Chụp vùng chọn (`mss`, `WDA_EXCLUDEFROMCAPTURE` giúp app tự tàng hình trước OCR), nhận diện văn bản bằng RapidOCR / WinRT OCR và di chuột đường cong Bezier mượt.

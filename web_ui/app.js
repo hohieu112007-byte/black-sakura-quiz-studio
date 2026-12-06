@@ -188,13 +188,20 @@
       meta.textContent = `${t.width}×${t.height}px • Ngưỡng ${t.threshold}`;
 
       const acts = document.createElement("div");
-      acts.className = "row-gap mt-sm";
+      acts.className = "row-gap mt-sm wrap";
       const btnTest = document.createElement("button");
       btnTest.className = "sk-btn sk-btn-sm sk-btn-cyan";
       btnTest.textContent = "🔍 Tìm thử";
       btnTest.onclick = async () => {
         const res = await api("POST", `/api/templates/${encodeURIComponent(t.id)}/test`, {});
         toast(res.found ? `Tìm thấy '${t.name}' (${Math.round(res.score * 100)}%) tại (${res.center_x},${res.center_y})` : `Không thấy '${t.name}' trên màn hình.`);
+      };
+      const btnClick = document.createElement("button");
+      btnClick.className = "sk-btn sk-btn-sm sk-btn-lime";
+      btnClick.textContent = "🎯 Tìm & Click";
+      btnClick.onclick = async () => {
+        const res = await api("POST", `/api/templates/${encodeURIComponent(t.id)}/click`, { click_type: "left" });
+        toast(res.clicked ? `Đã click '${t.name}' tại (${res.x}, ${res.y})` : `Không thấy '${t.name}' trên màn hình.`);
       };
       const btnDel = document.createElement("button");
       btnDel.className = "sk-btn sk-btn-sm sk-btn-ghost";
@@ -207,7 +214,7 @@
           window.LegoStudio.syncState(state);
         }
       };
-      acts.append(btnTest, btnDel);
+      acts.append(btnTest, btnClick, btnDel);
       card.append(prev, nameRow, meta, acts);
       grid.appendChild(card);
     });
@@ -378,12 +385,21 @@
 
     document.getElementById("sel-provider").value = s.solver_provider || "local_router";
     document.getElementById("sel-action-mode").value = s.action_mode || "auto_click";
+    const useWf = Boolean(s.use_workflow_in_monitor);
     document.querySelectorAll(".mode-preset").forEach((btn) => {
-      const match =
-        btn.dataset.provider === (s.solver_provider || "local_router") &&
-        btn.dataset.action === (s.action_mode || "auto_click");
+      let match = false;
+      if (btn.dataset.mode === "workflow") {
+        match = useWf;
+      } else if (!useWf) {
+        match =
+          btn.dataset.provider === (s.solver_provider || "local_router") &&
+          btn.dataset.action === (s.action_mode || "auto_click");
+      }
       btn.classList.toggle("active", match);
     });
+    document.getElementById("home-workflow-bar")?.classList.toggle("hidden", !useWf);
+    const homeWfSel = document.getElementById("sel-home-workflow");
+    if (homeWfSel && s.active_workflow_id) homeWfSel.value = s.active_workflow_id;
     document.getElementById("inp-interval").value = s.interval ?? 1.0;
     document.getElementById("sel-min-conf").value = s.min_confidence || "Trung bình+";
     document.getElementById("inp-ollama-url").value = s.ollama_url || "http://localhost:11434";
@@ -509,13 +525,35 @@
     // Everyday Mode Preset Tiles
     document.querySelectorAll(".mode-preset").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (btn.dataset.mode === "workflow") {
+          await patchSettings({ use_workflow_in_monitor: true });
+          const title = btn.querySelector(".preset-title")?.textContent || "Auto-Click Quy trình";
+          toast(`Đã bật: ${title}`);
+          return;
+        }
         const provider = btn.dataset.provider || "local_router";
         const action = btn.dataset.action || "auto_click";
-        await patchSettings({ solver_provider: provider, action_mode: action });
+        await patchSettings({
+          use_workflow_in_monitor: false,
+          solver_provider: provider,
+          action_mode: action,
+        });
         const title = btn.querySelector(".preset-title")?.textContent || "OK";
         toast(`Đã chọn: ${title}`);
       });
     });
+
+    document.getElementById("sel-home-workflow")?.addEventListener("change", async (ev) => {
+      const wfId = ev.target.value;
+      await patchSettings({ active_workflow_id: wfId, use_workflow_in_monitor: true });
+      if (window.LegoStudio) window.LegoStudio.selectWorkflow(wfId);
+    });
+    const jumpToLegoSubtab = (subtabName) => {
+      document.querySelector('.sk-tab[data-tab="lego"]')?.click();
+      document.querySelector(`.sub-tab[data-subtab="${subtabName}"]`)?.click();
+    };
+    document.getElementById("btn-home-open-wf")?.addEventListener("click", () => jumpToLegoSubtab("lego-flow"));
+    document.getElementById("btn-home-open-tpl")?.addEventListener("click", () => jumpToLegoSubtab("lego-templates"));
 
     // Close menu popovers on outside click or button action
     document.addEventListener("click", (ev) => {
@@ -630,7 +668,56 @@
       }
     });
 
-    // Templates
+    // Templates (Screen Snip + File Upload + Ctrl+V Paste)
+    const uploadTemplateBlob = async (fileOrBlob, defaultName = "button.png") => {
+      const customName = document.getElementById("inp-tpl-name")?.value || "";
+      const threshold = Number(document.getElementById("inp-tpl-thresh")?.value || 0.78);
+      const b64 = await new Promise((resolve) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.readAsDataURL(fileOrBlob);
+      });
+      const res = await api("POST", "/api/templates/upload_base64", {
+        filename: fileOrBlob.name || defaultName,
+        content_b64: b64,
+        name: customName,
+        threshold,
+      });
+      if (res.template) {
+        renderTemplates(res.templates);
+        if (state) state.templates = res.templates;
+        if (window.LegoStudio && state) window.LegoStudio.syncState(state);
+        const nameEl = document.getElementById("inp-tpl-name");
+        if (nameEl) nameEl.value = "";
+        toast(`Đã thêm ảnh nút '${res.template.name}'!`);
+      }
+    };
+
+    const tplInput = document.getElementById("inp-tpl-file");
+    document.getElementById("btn-upload-tpl")?.addEventListener("click", () => tplInput?.click());
+    tplInput?.addEventListener("change", async () => {
+      for (const file of tplInput.files || []) {
+        await uploadTemplateBlob(file, file.name);
+      }
+      tplInput.value = "";
+    });
+
+    document.addEventListener("paste", async (ev) => {
+      const subTpl = document.getElementById("sub-lego-templates");
+      const tabLego = document.getElementById("tab-lego");
+      if (!tabLego?.classList.contains("active") || !subTpl?.classList.contains("active")) return;
+      const items = ev.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            ev.preventDefault();
+            await uploadTemplateBlob(blob, `pasted_${Date.now()}.png`);
+          }
+        }
+      }
+    });
+
     document.getElementById("btn-capture-tpl")?.addEventListener("click", async () => {
       const name = document.getElementById("inp-tpl-name")?.value || "";
       const threshold = Number(document.getElementById("inp-tpl-thresh")?.value || 0.78);

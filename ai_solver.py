@@ -776,6 +776,10 @@ def _normalize_confidence(value: Any) -> str:
 
 def _normalize_question_type(value: Any, answer_letter: str) -> str:
     raw = strip_vietnamese_accents(str(value or "")).lower().strip()
+    if any(k in raw for k in ("fill_blank", "fill_in", "dien", "blank", "numeric")):
+        return "fill_blank"
+    if any(k in raw for k in ("matching", "drag_drop", "ordering", "noi_cap", "sap_xep")):
+        return "matching"
     if any(k in raw for k in ("essay", "tu luan", "short_answer", "open", "text")):
         return "essay"
     if any(k in raw for k in ("multi", "nhieu")):
@@ -835,8 +839,25 @@ def _normalize_single_answer_dict(parsed: dict[str, Any]) -> dict[str, Any]:
         matched_ocr_indices = [matched_ocr_index]
 
     question_type = _normalize_question_type(parsed.get("question_type"), answer_letter)
-    if question_type != "essay" and (len(matched_ocr_indices) >= 2 or len(answer_letters) >= 2):
+    if question_type not in ("essay", "fill_blank", "matching") and (
+        len(matched_ocr_indices) >= 2 or len(answer_letters) >= 2
+    ):
         question_type = "multi_choice"
+
+    action_pairs: list[list[str]] = []
+    raw_pairs = parsed.get("action_pairs")
+    if isinstance(raw_pairs, list):
+        for pair in raw_pairs:
+            if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                a_s = normalize_whitespace(str(pair[0] or ""))
+                b_s = normalize_whitespace(str(pair[1] or ""))
+                if a_s and b_s:
+                    action_pairs.append([a_s, b_s])
+
+    ordered_items: list[str] = []
+    raw_ordered = parsed.get("ordered_items")
+    if isinstance(raw_ordered, list):
+        ordered_items = [normalize_whitespace(str(x)) for x in raw_ordered if normalize_whitespace(str(x))]
 
     raw_ans_val = parsed.get("answer_text")
     answer_texts: list[str] = []
@@ -853,19 +874,26 @@ def _normalize_single_answer_dict(parsed: dict[str, Any]) -> dict[str, Any]:
             ]
             if len(parts) >= 2:
                 answer_texts = parts
+    if not raw_answer_text and action_pairs:
+        raw_answer_text = " | ".join(f"{a} -> {b}" for a, b in action_pairs)
+    elif not raw_answer_text and ordered_items:
+        raw_answer_text = " -> ".join(ordered_items)
     answer_text = raw_answer_text if question_type == "essay" else normalize_whitespace(raw_answer_text)
 
+    clear_choice_fields = question_type in ("essay", "fill_blank", "matching")
     out: dict[str, Any] = {
         "is_quiz": is_quiz,
         "question_type": question_type,
         "already_answered": already_answered,
         "question": normalize_whitespace(str(parsed.get("question") or "")),
-        "answer_letter": "" if question_type == "essay" else answer_letter,
-        "answer_letters": [] if question_type == "essay" else answer_letters,
+        "answer_letter": "" if clear_choice_fields else answer_letter,
+        "answer_letters": [] if clear_choice_fields else answer_letters,
         "answer_text": answer_text,
-        "answer_texts": [] if question_type == "essay" else answer_texts,
-        "matched_ocr_index": None if question_type == "essay" else matched_ocr_index,
-        "matched_ocr_indices": [] if question_type == "essay" else matched_ocr_indices,
+        "answer_texts": [] if clear_choice_fields else answer_texts,
+        "matched_ocr_index": matched_ocr_index if question_type != "essay" else None,
+        "matched_ocr_indices": [] if clear_choice_fields else matched_ocr_indices,
+        "action_pairs": action_pairs,
+        "ordered_items": ordered_items,
         "confidence": _normalize_confidence(parsed.get("confidence")),
         "reason": normalize_whitespace(str(parsed.get("reason") or "")),
         "_parse_error": False,
@@ -1611,24 +1639,28 @@ YÊU CẦU QUAN TRỌNG:
    - "single_choice": trắc nghiệm chọn 1 đáp án (nút tròn / A, B, C, D hoặc danh sách lựa chọn).
    - "multi_choice": câu hỏi CHECKBOX / ô vuông chọn NHIỀU đáp án đúng (có thể có A/B/C/D hoặc chỉ có các ô vuông/dòng lựa chọn không ghi chữ cái, ví dụ "chọn tất cả", "chọn các đáp án đúng", "select all that apply").
    - "true_false": câu hỏi Đúng / Sai.
-   - "essay": câu hỏi TỰ LUẬN hoặc ô nhập câu trả lời ngắn (KHÔNG có danh sách các phương án để tick chọn).
+   - "fill_blank": câu hỏi điền từ, điền số, điền chỗ trống (___ hoặc ô input ngắn gọn 1 từ/số/cụm từ).
+   - "matching": câu hỏi nối cặp (Cột A <-> Cột B), kéo thả ghép cặp hoặc sắp xếp thứ tự.
+   - "essay": câu hỏi TỰ LUẬN viết đoạn văn giải thích.
 3. Nếu nhìn ảnh thấy câu hỏi đã có đáp án được tô màu/tích sẵn đủ rồi, đặt "already_answered": true; ngược lại false.
 4. Nếu là trắc nghiệm hoặc CHECKBOX:
    - Chọn đáp án đúng nhất dựa trên kiến thức chính xác + ảnh (nếu có) + tài liệu nội bộ + kết quả Web RAG.
    - Với "single_choice": điền "matched_ocr_index" là số [index] của DÒNG ĐÁP ÁN và "matched_ocr_indices": [index].
    - Với "multi_choice" (CHECKBOX chọn nhiều): điền TẤT CẢ các số [index] của từng dòng lựa chọn đúng vào "matched_ocr_indices" (ví dụ [2, 4]), "matched_ocr_index" là phần tử đầu tiên, "answer_letter" liệt kê chữ cái cách nhau dấu phẩy (ví dụ "A, C" hoặc "" nếu không có chữ cái), và "answer_text" chép ngắn gọn các phương án đúng nối bằng " | " (ví dụ "Ý 1 | Ý 3").
    - Tuyệt đối KHÔNG chọn dòng tiêu đề câu hỏi hay nút 'Nộp bài'/'Bắt đầu'/'Tiếp theo'/'Gửi'/'CONTINUE'.
-5. Nếu là TỰ LUẬN ("question_type": "essay"): đặt "answer_letter": "", "matched_ocr_index": null, "matched_ocr_indices": [], và viết bài trả lời tự luận ngắn gọn, chính xác, rõ ý (3-6 câu hoặc gạch đầu dòng) trong "answer_text".
+5. Nếu là ĐIỀN CHỖ TRỐNG ("fill_blank"): đặt "answer_text" là ĐÚNG chuỗi/số cần gõ vào ô trống (ngắn gọn, không giải thích thừa) và "matched_ocr_index" là [index] dòng chứa ô trống (nếu thấy, không thì null). Nếu là NỐI CẶP / KÉO THẢ ("matching"): điền "action_pairs": [["vế trái 1", "vế phải 1"], ...] hoặc "ordered_items": ["mục 1", "mục 2", ...]. Nếu là TỰ LUẬN ("essay"): đặt "answer_letter": "", "matched_ocr_index": null, "matched_ocr_indices": [], viết trả lời rõ ý (3-6 câu) trong "answer_text".
 6. CHỈ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ theo đúng cấu trúc sau:
 {{
   "is_quiz": true,
   "question_type": "single_choice",
   "already_answered": false,
   "question": "Nội dung câu hỏi đã khôi phục chuẩn dấu tiếng Việt",
-  "answer_letter": "A hoặc B/C/D (rỗng nếu không có chữ cái hoặc là tự luận)",
-  "answer_text": "Nội dung chính xác ngắn gọn của đáp án đúng (hoặc bài làm tự luận rõ ý)",
+  "answer_letter": "A hoặc B/C/D (rỗng nếu không phải trắc nghiệm)",
+  "answer_text": "Nội dung chính xác ngắn gọn của đáp án (hoặc từ điền / bài làm tự luận)",
   "matched_ocr_index": 3,
   "matched_ocr_indices": [3],
+  "action_pairs": [],
+  "ordered_items": [],
   "confidence": "Cao | Trung bình | Thấp",
   "reason": "Giải thích ngắn tối đa 1 câu"
 }}"""
@@ -2178,7 +2210,7 @@ YÊU CẦU:
    - Suy nghĩ cẩn thận theo kiến thức chuẩn và tài liệu THAM KHẢO trước khi chốt chữ cái đáp án.
    - matched_ocr_index là số [index] DÒNG ĐÁP ÁN nằm TRONG chính block đó; nếu là CHECKBOX nhiều đáp án ("question_type": "multi_choice") hãy điền TẤT CẢ các [index] đúng vào "matched_ocr_indices" (ví dụ [2, 4]) và nối các phương án đúng bằng " | " trong "answer_text" (KHÔNG chọn tiêu đề câu hỏi hay nút 'Nộp bài'/'Bắt đầu'/'Tiếp theo'/'Gửi').
    - "answer_text" với chọn đáp án CHỈ chép nguyên văn NGẮN GỌN phương án đó (KHÔNG viết giải thích vào đây).
-   - Nếu là tự luận (không có danh sách phương án để chọn): đặt "question_type": "essay", "matched_ocr_index": null, "answer_letter": "" và viết đáp án ngắn gọn vào "answer_text".
+   - Nếu là điền chỗ trống: đặt "question_type": "fill_blank", "answer_text" chỉ chứa ĐÚNG từ/số cần điền. Nếu là nối cặp / sắp xếp: đặt "question_type": "matching", điền "action_pairs": [["A1","B1"], ...]. Nếu là tự luận: đặt "question_type": "essay", "matched_ocr_index": null, "answer_letter": "" và viết đáp án ngắn gọn vào "answer_text".
    - Nếu trên ảnh thấy câu đó đã tích chọn sẵn, đặt "already_answered": true.
 3. CHỈ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ theo mẫu:
 {{

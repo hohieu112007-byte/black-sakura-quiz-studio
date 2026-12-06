@@ -619,6 +619,176 @@ class TestV2Features(unittest.TestCase):
             self.assertFalse(ctrl.screen_glow.enabled)
             ctrl.close()
 
+    def test_template_upload_bytes_and_multiscale_match(self) -> None:
+        import base64
+        import io
+        from PIL import Image, ImageDraw
+        import app_backend
+        from ocr_engine import Region
+        from template_matcher import TemplateLibrary
+
+        with tempfile.TemporaryDirectory() as td:
+            lib = TemplateLibrary(templates_dir=Path(td) / "tpls")
+
+            # Tiny image below 6x6 must fail cleanly
+            tiny_buf = io.BytesIO()
+            Image.new("RGB", (4, 4), (255, 0, 0)).save(tiny_buf, format="PNG")
+            with self.assertRaises(ValueError):
+                lib.save_template_from_bytes("Tiny", tiny_buf.getvalue())
+
+            # Create distinctive 40x24 uploaded button image
+            btn = Image.new("RGB", (40, 24), (220, 40, 80))
+            d = ImageDraw.Draw(btn)
+            d.rectangle([4, 4, 35, 19], outline=(255, 255, 255), width=2)
+            d.ellipse([15, 7, 24, 16], fill=(255, 230, 80))
+            btn_buf = io.BytesIO()
+            btn.save(btn_buf, format="PNG")
+
+            tpl = lib.save_template_from_bytes("NutNhan", btn_buf.getvalue(), threshold=0.72)
+            self.assertEqual(tpl["width"], 40)
+            self.assertEqual(tpl["height"], 24)
+
+            # Place 1.1x scaled button onto a 300x200 screen canvas
+            screen = Image.new("RGB", (300, 200), (240, 244, 248))
+            btn_scaled = btn.resize((44, 26), Image.Resampling.BILINEAR)
+            screen.paste(btn_scaled, (120, 80))
+
+            hit = lib.match_template(tpl["id"], screen, Region(left=100, top=50, width=300, height=200))
+            self.assertIsNotNone(hit)
+            assert hit is not None
+            self.assertTrue(225 <= hit["center_x"] <= 260)
+            self.assertTrue(130 <= hit["center_y"] <= 158)
+
+            # Also verify upload_template_base64 via AppController + /api/templates/upload_base64
+            ctrl = app_backend.AppController(self_test=True, app_root=Path(td) / "app")
+            b64_data = "data:image/png;base64," + base64.b64encode(btn_buf.getvalue()).decode("ascii")
+            uploaded = ctrl.upload_template_base64("claim.png", b64_data, name="Nút Nhận", threshold=0.75)
+            self.assertEqual(uploaded["name"], "Nút Nhận")
+            self.assertEqual(len(ctrl.template_lib.list_templates()), 1)
+            ctrl.close()
+
+    def test_general_autoclick_workflow_blocks_and_multiformat_solver(self) -> None:
+        from PIL import Image, ImageDraw
+        from ai_solver import _normalize_single_answer_dict
+        from mouse_controller import MouseController
+        from ocr_engine import OCREngine, Region
+        from template_matcher import TemplateLibrary
+        from workflow_engine import DEFAULT_WORKFLOW_PRESETS, WorkflowRunner
+
+        # Multi-format AI solver normalization: fill_blank & matching
+        fb = _normalize_single_answer_dict({
+            "is_quiz": True,
+            "question_type": "fill_blank",
+            "question": "Thủ đô của Pháp là ___",
+            "answer_text": "Paris",
+            "confidence": "Cao",
+        })
+        self.assertEqual(fb["question_type"], "fill_blank")
+        self.assertEqual(fb["answer_text"], "Paris")
+        self.assertEqual(fb["answer_letter"], "")
+
+        mc = _normalize_single_answer_dict({
+            "is_quiz": True,
+            "question_type": "matching",
+            "question": "Nối quốc gia với thủ đô",
+            "action_pairs": [["Việt Nam", "Hà Nội"], ["Nhật Bản", "Tokyo"]],
+            "confidence": "Cao",
+        })
+        self.assertEqual(mc["question_type"], "matching")
+        self.assertEqual(len(mc["action_pairs"]), 2)
+
+        preset_ids = {p["id"] for p in DEFAULT_WORKFLOW_PRESETS}
+        self.assertIn("preset_autoclick_image_flow", preset_ids)
+        self.assertIn("preset_fill_blank_essay", preset_ids)
+        self.assertIn("preset_drag_drop_matching", preset_ids)
+
+        with tempfile.TemporaryDirectory() as td:
+            lib = TemplateLibrary(templates_dir=Path(td) / "tpls")
+            src_img = Image.new("RGB", (36, 22), (34, 197, 94))
+            d1 = ImageDraw.Draw(src_img)
+            d1.rectangle([4, 4, 31, 17], outline=(255, 255, 255), width=2)
+            dst_img = Image.new("RGB", (36, 22), (59, 130, 246))
+            d2 = ImageDraw.Draw(dst_img)
+            d2.ellipse([8, 4, 27, 17], fill=(255, 255, 255))
+
+            tpl_src = lib.save_template("SourceBtn", src_img, threshold=0.72)
+            tpl_dst = lib.save_template("TargetSlot", dst_img, threshold=0.72)
+
+            canvas = Image.new("RGB", (320, 220), (245, 245, 250))
+            canvas.paste(src_img, (40, 50))
+            canvas.paste(dst_img, (210, 140))
+
+            clicks: list[tuple[int, int, str, int]] = []
+            drags: list[tuple[int, int, int, int]] = []
+
+            def fake_scan(_reg, _eng="inherit"):
+                return canvas, [{"index": 0, "text": "Button", "center_x": 58, "center_y": 61}], "Button", "Fake"
+
+            def fake_click(x, y, bbox=None, button="left", click_count=1):
+                clicks.append((int(x), int(y), str(button), int(click_count)))
+                return int(x), int(y)
+
+            def fake_drag(sx, sy, ex, ey, duration=0.35):
+                drags.append((int(sx), int(sy), int(ex), int(ey)))
+                return (int(sx), int(sy)), (int(ex), int(ey))
+
+            services = {
+                "scan_fn": fake_scan,
+                "click_fn": fake_click,
+                "drag_fn": fake_drag,
+                "ai_solver": object(),
+                "mouse_controller": MouseController(dry_run=True),
+                "ocr_engine": OCREngine(),
+                "template_lib": lib,
+                "settings": {},
+            }
+
+            wf = {
+                "id": "wf_auto_test",
+                "name": "Auto Image Test",
+                "blocks": [
+                    {
+                        "id": "b_if",
+                        "type": "if_template",
+                        "enabled": True,
+                        "params": {"template_id": tpl_src["id"], "timeout_sec": 0.4, "auto_click": True, "click_type": "double"},
+                    },
+                    {
+                        "id": "b_pt",
+                        "type": "click_point",
+                        "enabled": True,
+                        "params": {"x_pct": 50, "y_pct": 50, "click_type": "right", "repeat": 2, "interval_sec": 0.05},
+                    },
+                    {
+                        "id": "b_drag",
+                        "type": "drag_template",
+                        "enabled": True,
+                        "params": {"from_template_id": tpl_src["id"], "to_template_id": tpl_dst["id"], "offset_x": 0, "offset_y": 0, "duration_sec": 0.2},
+                    },
+                    {
+                        "id": "b_miss",
+                        "type": "click_point",
+                        "enabled": True,
+                        "params": {"x_pct": 10, "y_pct": 10, "click_type": "left", "repeat": 1, "interval_sec": 0.05},
+                    },
+                ],
+                "edges": [
+                    {"id": "e1", "from_node": "b_if", "from_port": "true", "to_node": "b_pt", "to_port": "in"},
+                    {"id": "e2", "from_node": "b_pt", "from_port": "out", "to_node": "b_drag", "to_port": "in"},
+                    {"id": "e3", "from_node": "b_if", "from_port": "false", "to_node": "b_miss", "to_port": "in"},
+                ],
+            }
+
+            res = WorkflowRunner().run_once(wf, {"region": Region(left=0, top=0, width=320, height=220)}, services)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["steps_run"], 3)
+            # 1 double click from if_template + 2 right clicks from click_point (missed branch skipped!)
+            self.assertEqual(len(clicks), 3)
+            self.assertEqual(clicks[0][2:], ("left", 2))
+            self.assertEqual(clicks[1], (160, 110, "right", 1))
+            self.assertEqual(len(drags), 1)
+            self.assertEqual(drags[0], (58, 61, 228, 151))
+
 
 if __name__ == "__main__":
     unittest.main()
